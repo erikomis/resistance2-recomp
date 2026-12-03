@@ -183,6 +183,17 @@ Since 2026-10-31:
   draw in seven minutes, the picture unchanged. A program with branches
   keeps the whole texture mask (its unit scan is only exact without them).
   `RSX_ENGINE_PIPE_LOG=<n>` prints every part of the first n new keys.
+- **SPU float operations at half the cost (2026-12-03).** Every
+  single-precision SPU add, multiply and fused multiply-add checked a
+  run-time switch (`SPU_FP_NATIVE=0`, the slower double-based path) before
+  doing its work, and that check, whose fallback takes the operands by
+  address, kept them in memory and cost as much as the operation: 2.4 ns
+  per fma, 1.2 without it. The switch is now chosen when building
+  (`-DSPU_FP_NATIVE_SWITCH` brings `SPU_FP_NATIVE=0` back); the results are
+  bit-identical. The serial SPU job list that sets the pace when the Mac is
+  busy got faster: with eight other busy threads the first level went from
+  22.4 to 25.8 fps; on a quiet Mac it stays at 30 fps with the game's CPU
+  218% → 208%.
 
 What it took, with the cause of each:
 

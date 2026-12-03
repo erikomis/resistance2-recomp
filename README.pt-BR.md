@@ -191,6 +191,18 @@ Desde 31/10/2026:
   em sete minutos, com a imagem igual. Um programa com desvios mantém a
   máscara inteira (a leitura das unidades só é exata sem eles).
   `RSX_ENGINE_PIPE_LOG=<n>` mostra cada parte das n primeiras chaves novas.
+- **Contas de ponto flutuante do SPU pela metade do custo (03/12/2026).**
+  Cada soma, multiplicação e multiplica-e-soma de precisão simples do SPU
+  consultava uma chave de tempo de execução (`SPU_FP_NATIVE=0`, o caminho
+  mais lento em double) antes de fazer a conta, e essa consulta, cujo
+  caminho alternativo recebe os operandos por endereço, prendia os valores
+  na memória e custava tanto quanto a conta: 2,4 ns por fma, 1,2 sem ela.
+  Agora a chave é escolhida na compilação (`-DSPU_FP_NATIVE_SWITCH` traz de
+  volta o `SPU_FP_NATIVE=0`); os resultados são idênticos bit a bit. A
+  lista serial de jobs do SPU, que dita o ritmo quando o Mac está ocupado,
+  ficou mais rápida: com outras oito threads ocupadas, a primeira fase foi
+  de 22,4 para 25,8 fps; com o Mac quieto continua em 30 fps, com a CPU do
+  jogo em 218% → 208%.
 
 O que foi preciso, com a causa de cada um:
 

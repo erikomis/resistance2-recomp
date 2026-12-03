@@ -33186,7 +33186,7 @@ index fc3cea1..5d7036c 100644
                  { static int _n = 0; if (PS3_LOG_FIRST(_n, 8))
                      fprintf(stderr, "[spu] drain-resume return_pc=0x%05X at lifted entry 0x%05X img=%d depth=%d ovl=%d\n",
 diff --git a/runtime/spu/spu_helpers.h b/runtime/spu/spu_helpers.h
-index 3f7d733..4d340f0 100644
+index 3f7d733..0212df9 100644
 --- a/runtime/spu/spu_helpers.h
 +++ b/runtime/spu/spu_helpers.h
 @@ -788,9 +788,7 @@ SPU__NV_INLINE u128 spu__nv_fa(u128 a, u128 b, uint32_t negb) {
@@ -33200,7 +33200,7 @@ index 3f7d733..4d340f0 100644
      const uint32x4_t x = vld1q_u32(a._u32), y = vld1q_u32(b._u32);
      uint32x2_t oklo, okhi, zlo, zhi;
      const float32x2_t lo = spu__nv_trunc0(vmulq_f64(spu__nv_lo(x), spu__nv_lo(y)), &oklo, &zlo, NULL);
-@@ -825,9 +823,154 @@ SPU__NV_INLINE u128 spu__nv_fma(u128 a, u128 b, u128 c, uint32_t negp, uint32_t
+@@ -825,9 +823,169 @@ SPU__NV_INLINE u128 spu__nv_fma(u128 a, u128 b, u128 c, uint32_t negp, uint32_t
      if (!spu__nv_all4(ok)) r = spu__fma_fix(r, ok, xa, y, zc, negp, negc);
      return spu__nv_u128(r);
  }
@@ -33245,6 +33245,11 @@ index 3f7d733..4d340f0 100644
 +#define SPU_FP_RZ() spu__fp_mode(SPU__FPCR_RZ)
 +/* A value that crossed this has to be computed after it (inputs) / before it (results). */
 +#define SPU_FP_FENCE(p) __asm__ volatile("" : : "r"(p) : "memory")
++/* SPU_FP_NATIVE=0 at run time needs -DSPU_FP_NATIVE_SWITCH: checking the switch on every
++ * operation cost as much as the operation (its fallback takes the operands by address,
++ * which kept them in memory): 8 independent fma, 2.4 ns each with the switch, 1.15
++ * without. A normal build goes straight to the native path. */
++#ifdef SPU_FP_NATIVE_SWITCH
 +SPU_GATE int g_spu_fp_native = -1;
 +static __attribute__((noinline, cold, unused)) int spu__fp_native_init(void) {
 +    const char* e = getenv("SPU_FP_NATIVE");
@@ -33255,6 +33260,7 @@ index 3f7d733..4d340f0 100644
 +    const int on = g_spu_fp_native;
 +    return __builtin_expect(on >= 0, 1) ? on : spu__fp_native_init();
 +}
++#endif
 +#define SPU__RZ_E vdupq_n_u32(0x7F800000u)
 +/* operand: biased exponent 0 -> +0 */
 +SPU__NV_INLINE uint32x4_t spu__rz_in(uint32x4_t x, uint32x4_t ex) { return vbicq_u32(x, vceqzq_u32(ex)); }
@@ -33313,6 +33319,7 @@ index 3f7d733..4d340f0 100644
 +        r = spu__rz_fix(r, bad, xa, yb, zc, 2, kind == 2 ? 0x80000000u : 0, kind == 1 ? 0x80000000u : 0);
 +    return spu__nv_u128(r);
 +}
++#ifdef SPU_FP_NATIVE_SWITCH
 +/* The double-based path, out of line and in round-to-nearest, for SPU_FP_NATIVE=0. The
 + * operands go by address: by value they are a pair of general registers, and the inline
 + * fast path then loaded every operand twice (as a vector and as that pair). */
@@ -33345,6 +33352,14 @@ index 3f7d733..4d340f0 100644
 +    if (__builtin_expect(spu__fp_native(), 1)) return spu__rz_fma(a, b, c, 2);
 +    u128 r; spu__nv_fma_rn(&a, &b, &c, 0x80000000u, 0, &r); return r; }
 +#else
++SPU__NV_INLINE u128 spu_fa(u128 a, u128 b)                { return spu__rz_fa(a, b, 0); }
++SPU__NV_INLINE u128 spu_fs(u128 a, u128 b)                { return spu__rz_fa(a, b, 1); }
++SPU__NV_INLINE u128 spu_fm(u128 a, u128 b)                { return spu__rz_fm(a, b); }
++SPU__NV_INLINE u128 spu_fma(u128 a, u128 b, u128 c)       { return spu__rz_fma(a, b, c, 0); }  /* a*b + c */
++SPU__NV_INLINE u128 spu_fms(u128 a, u128 b, u128 c)       { return spu__rz_fma(a, b, c, 1); }  /* a*b - c */
++SPU__NV_INLINE u128 spu_fnms(u128 a, u128 b, u128 c)      { return spu__rz_fma(a, b, c, 2); }  /* c - a*b */
++#endif
++#else
 +SPU__NV_INLINE u128 spu_fa(u128 a, u128 b) { return spu__nv_fa(a, b, 0); }
 +SPU__NV_INLINE u128 spu_fs(u128 a, u128 b) { return spu__nv_fa(a, b, 0x80000000u); }
 +SPU__NV_INLINE u128 spu_fm(u128 a, u128 b) { return spu__nv_fm(a, b); }
@@ -33355,7 +33370,7 @@ index 3f7d733..4d340f0 100644
  #elif defined(__AVX2__) && !defined(SPU_SCALAR_HELPERS)
  /* The NEON fast path above, on x86 with AVX2: the four lanes widened to one f64x4 (exact),
   * the operation, the 29 low significand bits cleared, narrowed (exact). Same lane rules: an
-@@ -933,6 +1076,11 @@ static inline u128 spu_fma(u128 a, u128 b, u128 c)  { return spu__fma_s(a, b, c)
+@@ -933,6 +1091,11 @@ static inline u128 spu_fma(u128 a, u128 b, u128 c)  { return spu__fma_s(a, b, c)
  static inline u128 spu_fms(u128 a, u128 b, u128 c)  { return spu__fms_s(a, b, c); }
  static inline u128 spu_fnms(u128 a, u128 b, u128 c) { return spu__fnms_s(a, b, c); }
  #endif
@@ -33367,7 +33382,7 @@ index 3f7d733..4d340f0 100644
  /* The exact path alone, for tests that check the fast path against it. */
  SPU__SF_V2(spu_fa_ref, spu__fa_lane(x, y))
  SPU__SF_V2(spu_fs_ref, spu__fa_lane(x, y ^ 0x80000000u))
-@@ -999,8 +1147,42 @@ static inline uint32_t spu__cfl_lane(uint32_t x, int scale, int is_unsigned) {
+@@ -999,8 +1162,42 @@ static inline uint32_t spu__cfl_lane(uint32_t x, int scale, int is_unsigned) {
      const uint32_t v = sh >= 0 ? m << sh : (sh <= -24 ? 0 : m >> -sh);
      return neg ? 0u - v : v;
  }
@@ -33412,7 +33427,7 @@ index 3f7d733..4d340f0 100644
  static inline u128 spu_csflt(u128 a, int i8) { u128 r; for (int i = 0; i < 4; i++) { const int32_t v = a._s32[i];
      r._u32[i] = v ? spu__sf_pack(v < 0 ? 0x80000000u : 0, v < 0 ? 0u - (uint32_t)v : (uint32_t)v, -(155 - (i8 & 0xFF))) : 0; } return r; }
  static inline u128 spu_cuflt(u128 a, int i8) { u128 r; for (int i = 0; i < 4; i++) { const uint32_t v = a._u32[i];
-@@ -1058,16 +1240,20 @@ static inline uint64_t spu__d_out(double d) {
+@@ -1058,16 +1255,20 @@ static inline uint64_t spu__d_out(double d) {
      uint64_t u; memcpy(&u, &d, 8);
      return spu__d_isnan(u) ? 0x7FF8000000000000ull : u;
  }
@@ -33435,7 +33450,7 @@ index 3f7d733..4d340f0 100644
      for (int i = 0; i < 2; i++) {
          const uint64_t x = spu__dw_get(a, i), y = spu__dw_get(b, i), z = spu__dw_get(c, i);
          if (spu__d_isnan(x) || spu__d_isnan(y) || spu__d_isnan(z)) { spu__dw_put(&r, i, 0x7FF8000000000000ull); continue; }
-@@ -1079,6 +1265,7 @@ static inline u128 spu__dfmx(u128 a, u128 b, u128 c, int negate, int subtract) {
+@@ -1079,6 +1280,7 @@ static inline u128 spu__dfmx(u128 a, u128 b, u128 c, int negate, int subtract) {
          const uint64_t u = spu__d_out(v);
          spu__dw_put(&r, i, (negate && !spu__d_isnan(u)) ? u ^ 0x8000000000000000ull : u);
      }
@@ -33443,7 +33458,7 @@ index 3f7d733..4d340f0 100644
      return r; }
  static inline u128 spu_dfma(u128 a, u128 b, u128 t)  { return spu__dfmx(a, b, t, 0, 0); }
  static inline u128 spu_dfms(u128 a, u128 b, u128 t)  { return spu__dfmx(a, b, t, 0, 1); }
-@@ -1100,6 +1287,7 @@ static inline u128 spu_fesd(u128 a) { u128 r;
+@@ -1100,6 +1302,7 @@ static inline u128 spu_fesd(u128 a) { u128 r;
      }
      return r; }
  static inline u128 spu_frds(u128 a) { u128 r;
@@ -33451,7 +33466,7 @@ index 3f7d733..4d340f0 100644
      for (int i = 0; i < 2; i++) {
          const uint64_t u = spu__dw_get(a, i);
          if (spu__d_isnan(u)) { r._u32[2*i] = 0x7FC00000u; r._u32[2*i+1] = 0; continue; }
-@@ -1107,6 +1295,7 @@ static inline u128 spu_frds(u128 a) { u128 r;
+@@ -1107,6 +1310,7 @@ static inline u128 spu_frds(u128 a) { u128 r;
          uint32_t w; memcpy(&w, &f, 4);
          r._u32[2*i] = w; r._u32[2*i+1] = 0;
      }
@@ -34362,10 +34377,18 @@ index 0000000..add088d
 +uint32_t g_spu_image_src_ea, g_spu_image_ls_start, g_spu_image_span;
 +void spu_thread_publish_ctx(uint32_t tid, void* ctx) { (void)tid; (void)ctx; }
 diff --git a/runtime/spu/tests/test_spu_float_neon.c b/runtime/spu/tests/test_spu_float_neon.c
-index ac634cd..cac44d1 100644
+index ac634cd..9bb670a 100644
 --- a/runtime/spu/tests/test_spu_float_neon.c
 +++ b/runtime/spu/tests/test_spu_float_neon.c
-@@ -80,6 +80,7 @@ int main(void)
+@@ -3,6 +3,7 @@
+  * normal/extended-range boundaries, zeros and denormals, mixed per lane.
+  * Prints a rough speed comparison too. Build on arm64, or on x86 with AVX2 (-mavx2 -mfma):
+  *   cc -O2 -I.. -I../.. -I../../.. test_spu_float_neon.c -o t && ./t */
++#define SPU_FP_NATIVE_SWITCH   /* the range pass also runs the double-based path */
+ #include "../spu_helpers.h"
+ #include <stdio.h>
+ #include <stdlib.h>
+@@ -80,6 +81,7 @@ int main(void)
                  a._u32[i] = ((rnd32() & 1u) << 31) | (ea << 23) | ((rnd32() & 7u) << 20);
                  b._u32[i] = ((rnd32() & 1u) << 31) | (eb << 23) | ((rnd32() & 7u) << 20);
                  const int ep = (int)ea + (int)eb - 127;                /* product's biased exponent */
@@ -34373,7 +34396,7 @@ index ac634cd..cac44d1 100644
                  int ec;
                  if (rnd32() & 1) { ec = ep - (int)(rnd32() % 24); c._u32[i] = (rnd32() & 7u) << 20; }
                  else             { ec = ep - 25 - (int)(rnd32() % 70); c._u32[i] = 0; }
-@@ -159,6 +160,55 @@ int main(void)
+@@ -159,6 +161,55 @@ int main(void)
          printf("test_spu_float_neon: ok (%ld zero-lane cases, %ld lanes with a zero operand)\n", M, zcases);
      }
  
