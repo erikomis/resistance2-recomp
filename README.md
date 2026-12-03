@@ -172,6 +172,17 @@ Since 2026-10-31:
   (`PS3RECOMP_FP_UNNORM_UNIFORM`). Walking the flooded corridor for four
   minutes: functions 594 → 205, draws skipped 11,000 → 0, passes of 100 ms
   or more 6 → 1, seconds under 25 fps 42 → 0.
+- **Pipelines that were the same pipeline (2026-12-02).** The pipeline
+  key still took in state no backend reads: the blend factors with blending
+  off, the depth compare with the depth test off, the stencil functions with
+  stencil off, the culled face with culling off (whatever an earlier draw
+  left in those registers), and a volume or cube texture left bound on a
+  unit the fragment program never samples. In 25 minutes of the first level
+  that was 967 pipelines of which 176 differed; 27,000 draws were skipped
+  waiting for the extra ones to build. Now: 176 pipelines and one skipped
+  draw in seven minutes, the picture unchanged. A program with branches
+  keeps the whole texture mask (its unit scan is only exact without them).
+  `RSX_ENGINE_PIPE_LOG=<n>` prints every part of the first n new keys.
 
 What it took, with the cause of each:
 

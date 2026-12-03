@@ -179,6 +179,18 @@ Desde 31/10/2026:
   minutos pelo corredor alagado: funções 594 → 205, desenhos pulados
   11 mil → 0, passadas de 100 ms ou mais 6 → 1, segundos abaixo de 25 fps
   42 → 0.
+- **Pipelines que eram a mesma pipeline (02/12/2026).** A chave da
+  pipeline ainda incluía estado que nenhum backend lê: os fatores de blend
+  com o blend desligado, a comparação de profundidade com o teste de
+  profundidade desligado, as funções de stencil com o stencil desligado, a
+  face cortada com o culling desligado (o que um desenho anterior deixou
+  nesses registradores) e uma textura 3D ou cubo deixada numa unidade que o
+  programa de fragmento nem amostra. Em 25 minutos da primeira fase eram 967
+  pipelines, das quais 176 diferentes; 27 mil desenhos foram pulados
+  esperando as sobras compilarem. Agora: 176 pipelines e um desenho pulado
+  em sete minutos, com a imagem igual. Um programa com desvios mantém a
+  máscara inteira (a leitura das unidades só é exata sem eles).
+  `RSX_ENGINE_PIPE_LOG=<n>` mostra cada parte das n primeiras chaves novas.
 
 O que foi preciso, com a causa de cada um:
 
