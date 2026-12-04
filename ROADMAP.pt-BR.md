@@ -6,15 +6,17 @@ Estado do port nativo do Resistance 2 (`BCUS98120`) para macOS/arm64 e o que
 vem a seguir. Mesma organização do roadmap do Resistance: Fall of Man.
 `[x]` = feito e verificado; `[ ]` = a fazer; "(em andamento)" = sendo feito.
 
-## Resumo (29/10/2026)
+## Resumo (04/12/2026)
 
-- **Gameplay controlável na primeira fase:** boot → menus → New Game →
-  vídeos de abertura a 30 fps → cinemática na engine → gameplay em primeira
-  pessoa com HUD em `iceland`; o jogador anda. A imagem de tela cheia está
-  correta (sem divisão, sem borda) e um teste de 440 segundos não teve
-  travada da GPU.
-- **Uns 15–19 fps jogando:** código SPU relocado ainda interpretado,
-  compilação síncrona de shaders.
+- **A campanha é jogável:** boot → menus → as fases, com controle ou teclado
+  e mouse; as dez fases carregam e rodam (conferido com um save 100%). A
+  primeira fase fica cravada em 30 fps com o Mac livre; as fases mais
+  pesadas (Twin Falls, Chicago) e as lutas grandes ainda caem.
+- **O online funciona** pelo PS Rewired com a atualização 01.60, pelo
+  launcher (login, lobby e uma partida, 12/11/2026).
+- **Opcionais:** 60 fps na campanha, campo de visão maior, geração de
+  quadros MetalFX, supersampling, gatilhos, barra de luz e giroscópio do
+  DualSense.
 
 ## Feito
 
@@ -237,7 +239,11 @@ vem a seguir. Mesma organização do roadmap do Resistance: Fall of Man.
 
 ## Mais adiante
 
-- [ ] Multiplayer online (competitivo e o cooperativo de 8 jogadores). A Sony
+- [x] Multiplayer online pelo PS Rewired (12/11/2026: login, lobby e uma
+  partida no mapa de Chicago, jogada pelo Jogar online do launcher; o
+  histórico abaixo). Falta: sessões mais longas e todos os modos, e os
+  momentos pesados (56 segundos abaixo de 25 fps naquela partida, a thread
+  do RSX saturada). Competitivo e o cooperativo de 8 jogadores. A Sony
   fechou os servidores do Resistance em abril de 2014. Projetos da comunidade
   estão trazendo-os de volta para consoles reais e para o RPCS3: há relatos
   de que o PS Rewired roda o cooperativo e as partidas ranqueadas do
@@ -273,5 +279,5 @@ vem a seguir. Mesma organização do roadmap do Resistance: Fall of Man.
   atualização, que ele só monta quando ouve que a instalação no HD existe)
   nos 30 fps do próprio jogo, como as regras do servidor exigem. Em
   12/11/2026 o build 01.60 roda, faz login e chega ao contrato de uso do PS
-  Rewired. Ainda não testados: o lobby, a lista de partidas, uma partida. A
-  campanha vem primeiro.
+  Rewired; no mesmo dia um jogador passou pelo lobby e jogou uma partida
+  (uns cinco minutos, 27,7 fps de média).

@@ -462,8 +462,10 @@ proíbem aumentar ou limitar a taxa de quadros, então o launcher deixa de
 fora toda chave de taxa de quadros e de tempo, das configurações e das
 variáveis extras. Quando você entra no online pelo menu do jogo, a primeira
 tela do servidor é o contrato de uso: aceitar ou recusar é com você. Em
-12/11/2026 o build 01.60 abre, faz login e chega a essa tela; o lobby, a
-lista de partidas e uma partida ainda não foram testados.
+12/11/2026 o build 01.60 fez login, passou pelo lobby e jogou uma partida
+no mapa de Chicago (uns cinco minutos, 27,7 fps de média; os momentos
+pesados ainda caem, com 56 segundos abaixo de 25 fps, a thread do RSX
+saturada).
 
 **Pelo RecompLauncher**: a instalação dele compila também a versão online,
 logo depois da campanha (uns 30 minutos e 4 GB a mais, com o download de

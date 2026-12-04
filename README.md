@@ -442,9 +442,10 @@ the game's own 30 fps: the server's rules forbid raising or limiting the
 frame rate, so the launcher leaves out every frame-rate and timing switch,
 from its settings and from the extra variables. When you go online in the
 game's menu, the first screen from the server is its user agreement:
-accepting or declining it is up to you. As of 2026-11-12 the 01.60 build
-boots, signs in and reaches that screen; the lobby, the game list and a
-match are untested.
+accepting or declining it is up to you. On 2026-11-12 the 01.60 build
+signed in, went through the lobby and played a match on the Chicago map
+(about five minutes, 27.7 fps on average; heavy moments still dip, with
+56 seconds under 25 fps, the RSX thread saturated).
 
 **From RecompLauncher**: its setup builds the online version too, right
 after the campaign (about 30 minutes and 4 GB more, with the 340 MB

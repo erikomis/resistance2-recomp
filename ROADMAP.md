@@ -6,14 +6,16 @@ Status of the native Resistance 2 (`BCUS98120`) port to macOS/arm64 and what
 comes next. Same layout as the Resistance: Fall of Man roadmap.
 `[x]` = done and verified; `[ ]` = to do; "(in progress)" = being worked on.
 
-## Status at a glance (2026-10-29)
+## Status at a glance (2026-12-04)
 
-- **Controllable gameplay in the first level:** boot → menus → New Game →
-  intro movies at 30 fps → in-engine cinematic → first-person gameplay with
-  the HUD in `iceland`; the player moves. The full-screen image is correct
-  (no split, no border) and a 440-second run had no GPU stall.
-- **About 15–19 fps in play:** relocated SPU code still interpreted,
-  synchronous shader compiles.
+- **The campaign is playable:** boot → menus → the levels, with a controller
+  or keyboard and mouse; all ten levels load and play (checked with a 100%
+  save). The first level holds a locked 30 fps on a quiet Mac; the heaviest
+  levels (Twin Falls, Chicago) and big fights still dip.
+- **Online works** through PS Rewired with the 01.60 update, from the
+  launcher (sign-in, lobby and a match, 2026-11-12).
+- **Optional:** 60 fps in the campaign, a wider field of view, MetalFX
+  frame generation, supersampling, DualSense triggers, light bar and gyro.
 
 ## Done
 
@@ -220,7 +222,11 @@ comes next. Same layout as the Resistance: Fall of Man roadmap.
 
 ## Later
 
-- [ ] Online multiplayer (competitive and the 8-player co-op). Sony closed
+- [x] Online multiplayer through PS Rewired (2026-11-12: sign-in, lobby
+  and a match on the Chicago map, played from the launcher's Play online;
+  the history below). Still to do: longer sessions and every mode, and the
+  heavy moments (56 seconds under 25 fps in that match, the RSX thread
+  saturated). Competitive and the 8-player co-op. Sony closed
   the Resistance servers in April 2014. Community projects are bringing them
   back for real consoles and RPCS3: PS Rewired is reported to run Resistance 2
   co-op and ranked play (reached by changing the console's DNS), and VGFury
@@ -252,5 +258,6 @@ comes next. Same layout as the Resistance: Fall of Man roadmap.
   install cache keeps it looping at boot, and the update's data patches,
   which it only mounts when told its HDD install exists) at the game's own
   30 fps, as the server's rules require. The 01.60 build runs, signs in and
-  reaches PS Rewired's user agreement as of 2026-11-12. Still untested: the
-  lobby, the game list, a match. The campaign comes first.
+  reaches PS Rewired's user agreement as of 2026-11-12; the same day a
+  player went through the lobby and played a match (about five minutes,
+  27.7 fps on average).
