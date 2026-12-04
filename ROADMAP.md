@@ -175,8 +175,15 @@ comes next. Same layout as the Resistance: Fall of Man roadmap.
   and Chicago 21 (the heaviest); the Orick intro movie ran at 6-12 fps.
   Not yet: playing each level through.
 - [ ] `RES_LEVEL=<n>`: confirm whether the EBOOT honours `-level`.
-- [ ] Find out why the front end leaves port 0 disabled, and replace the
-  hook with the real cause's fix.
+- [x] Find out why the front end leaves port 0 disabled (2026-12-04): it no
+  longer does. The game's BackgroundThread enables port 0 itself
+  (func_002E7F58, before the trophy setup; after a first install the table
+  is cleared and func_0026CAE0 enables it again), watched with `PPU_WWATCH`.
+  Some earlier runtime fix made the hook unneeded (not the lwcond or HTTP
+  poll ones: reverting each still works). With the hook off, headless runs
+  go through the save warning, a first install, the 01.60 menu and Continue
+  into play, so it is off by default (`RES_FRONTEND_PORT0=1` brings it
+  back); it also overrode the game's own port-0 disables.
 - [ ] A constant 30 fps through the whole game, with no hangs. As of
   2026-10-30 normal gameplay holds 28–30 fps (was 14.5) and frames of 100 ms
   or more are down from 27 to about 3 a minute; heavy combat is what is

@@ -189,8 +189,17 @@ vem a seguir. Mesma organização do roadmap do Resistance: Fall of Man.
   mais pesadas); o vídeo de abertura de Orick rodou a 6-12 fps. Falta: jogar
   cada fase até o fim.
 - [ ] `RES_LEVEL=<n>`: confirmar se o EBOOT aceita `-level`.
-- [ ] Descobrir por que o front end deixa o port 0 desabilitado e trocar o
-  hook pela correção da causa real.
+- [x] Descobrir por que o front end deixa o port 0 desabilitado
+  (04/12/2026): não deixa mais. A BackgroundThread do jogo liga o port 0
+  (func_002E7F58, antes de preparar os troféus; depois de uma primeira
+  instalação a tabela é zerada e func_0026CAE0 liga de novo), visto com
+  `PPU_WWATCH`. Alguma correção anterior do runtime tornou o hook
+  desnecessário (não foram a do lwcond nem a do poll HTTP: desfazendo cada
+  uma, continua funcionando). Com o hook desligado, testes sem janela passam
+  pelo aviso de save, por uma primeira instalação, pelo menu da 01.60 e pelo
+  Continue até a fase; por isso ele vem desligado (`RES_FRONTEND_PORT0=1`
+  traz de volta). Ele também anulava os momentos em que o jogo desliga o
+  port 0 de propósito.
 - [ ] 30 fps constantes no jogo todo, sem travamentos. Em 30/10/2026 a
   gameplay normal fica em 28–30 fps (eram 14,5) e os quadros de 100 ms ou
   mais caíram de 27 para uns 3 por minuto; falta o combate pesado.

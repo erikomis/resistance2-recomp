@@ -268,8 +268,13 @@ O que foi preciso, com a causa de cada um:
   port 0 como desabilitado antes de existir um jogador local, então o X não
   fazia nada no aviso de auto-save. Um hook bem restrito no despachante
   traduzido (`tools/apply_r2_frontend_patch.py`, aplicado na configuração do
-  CMake; chave: `RES_FRONTEND_PORT0=0`) mantém os eventos do port 0
-  chegando. Ele não injeta nada.
+  CMake) mantinha os eventos do port 0 chegando. Desde 04/12/2026 ele vem
+  desligado: com o runtime de hoje o próprio jogo liga o port 0 (a thread de
+  fundo dele, antes de preparar os troféus), e com o hook desligado um teste
+  sem janela passa pelo aviso, por uma primeira instalação, pelo menu da
+  01.60 e pelo Continue até a fase. O hook também anulava os momentos em que
+  o jogo desliga o port 0 de propósito. `RES_FRONTEND_PORT0=1` liga de
+  novo.
 
 Problemas conhecidos, em andamento:
 
@@ -478,7 +483,7 @@ vez da campanha) ele diz o quê. Detalhes e códigos de saída:
 | --- | --- |
 | `PS3_VFS_ROOT` | a pasta que tem o `PS3_GAME/` |
 | `RES_DATA` | saves, pastas de HDD e o log |
-| `RES_FRONTEND_PORT0=0` | desliga o hook de entrada do front end (para comparar) |
+| `RES_FRONTEND_PORT0=1` | liga o antigo hook de entrada do front end (desligado por padrão desde 04/12/2026) |
 | `RES_HTTP_POLL_COMPAT=0` | `cellHttpClientPollConnections` volta ao padrão do toolkit (agora ele responde "indisponível" para a thread HTTP do jogo não girar à toa) |
 | `RES_LEVEL=<n>` | passa `-level <n>` para o jogo; ainda não confirmado |
 | `PS3_PAD_LOG=0` | desliga o log de botões do controle (ligado no `play.sh`) |

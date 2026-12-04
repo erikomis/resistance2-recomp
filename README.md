@@ -255,8 +255,13 @@ What it took, with the cause of each:
 - **Input at the first screen:** the front end's input dispatcher read
   port 0 as disabled before a local player existed, so X did nothing at the
   auto-save notice. A narrowly scoped hook in the lifted dispatcher
-  (`tools/apply_r2_frontend_patch.py`, applied at configure time; switch:
-  `RES_FRONTEND_PORT0=0`) keeps port 0's events flowing. It injects nothing.
+  (`tools/apply_r2_frontend_patch.py`, applied at configure time) kept port
+  0's events flowing. Since 2026-12-04 it is off by default: with today's
+  runtime the game enables port 0 itself (its background thread, before the
+  trophy setup), and with the hook off a headless run goes through the
+  warning, a first install, the 01.60 menu and Continue into play. The hook
+  also overrode the game's own port-0 disables. `RES_FRONTEND_PORT0=1` turns
+  it back on.
 
 Known issues, being worked on:
 
@@ -459,7 +464,7 @@ campaign's first start) it says what. Details and exit codes:
 | --- | --- |
 | `PS3_VFS_ROOT` | the folder holding `PS3_GAME/` |
 | `RES_DATA` | saves, HDD folders and the log |
-| `RES_FRONTEND_PORT0=0` | turns off the front-end input hook (for comparison) |
+| `RES_FRONTEND_PORT0=1` | turns on the old front-end input hook (off by default since 2026-12-04) |
 | `RES_HTTP_POLL_COMPAT=0` | `cellHttpClientPollConnections` back to the toolkit's default (it now reports "unavailable" so the game's HTTP thread does not spin) |
 | `RES_LEVEL=<n>` | passes `-level <n>` to the game; not confirmed to work yet |
 | `PS3_PAD_LOG=0` | turns off the controller button log (on in `play.sh`) |

@@ -15,8 +15,8 @@
 # ~/Library/Application Support/resistance-recomp-2/): dev_hdd0/, dev_hdd1/
 # and last.log. The window title shows the frame rate (PS3RECOMP_METAL_FPS=1).
 # PS3_PAD_LOG=1 (the default here) logs controller button changes;
-# PS3_PAD_LOG=0 turns that off. RES_FRONTEND_PORT0=0 turns off the frontend
-# input hook (port/patches.cpp) for comparison.
+# PS3_PAD_LOG=0 turns that off. RES_FRONTEND_PORT0=1 turns on the old frontend
+# input hook (port/patches.cpp; off by default since 2026-12-04).
 #
 # RES_LEVEL=<n> passes "-level <n>" to the game (PS3_ARGV); whether this
 # EBOOT honours it is not confirmed yet.

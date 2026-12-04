@@ -39,13 +39,17 @@ static void r2_http_poll_unavailable(ppu_context* ctx)
     ctx->gpr[3] = (uint64_t)(int64_t)(int32_t)0x80710026u;
 }
 
-/* BCUS98120: the frontend's enabled-port list is empty before its first local
- * player is created. The generated input dispatcher still needs to deliver
- * port 0's real key events at the initial save warning. This does not inject
- * buttons or advance the UI: it enables that port's event path only.
- * tools/apply_r2_frontend_patch.py installs the hook after a fresh lift.
- * RES_FRONTEND_PORT0=0 restores the original dispatcher for comparison. */
-extern "C" { int g_res_frontend_port0 = 1; }
+/* BCUS98120: a hook in the front end's input dispatcher that treats port 0 as
+ * enabled. It was needed when port 0 still read as disabled at the initial
+ * save warning; with today's runtime the game enables it itself (its
+ * BackgroundThread, func_002E7F58, before the trophy init; after a first
+ * install the table is cleared and func_0026CAE0 enables it again), and a
+ * headless run with the hook off goes through the warning, a first install,
+ * the 01.60 menu and Continue into play (2026-12-04). The hook also overrode
+ * the game's own port-0 disables (func_002C0E48, func_002E7AE8), so it is off
+ * by default now. tools/apply_r2_frontend_patch.py still installs it after a
+ * lift; RES_FRONTEND_PORT0=1 turns it on. */
+extern "C" { int g_res_frontend_port0 = 0; }
 
 /* main.cpp's frame clock reads this: 0 = the runtime's default vblank rate
  * (62.5 Hz), RES_UNLOCK_FPS-style patches would set it higher. */
@@ -105,7 +109,7 @@ extern "C" void res_apply_patches(void)
         }
     }
     const char* setting = std::getenv("RES_FRONTEND_PORT0");
-    g_res_frontend_port0 = !(setting && setting[0] == '0');
+    g_res_frontend_port0 = setting && setting[0] == '1';
     std::fprintf(stderr, "[R2] frontend port 0 compatibility: %s\n",
                  g_res_frontend_port0 ? "on" : "off");
 }
