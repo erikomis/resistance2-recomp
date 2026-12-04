@@ -218,7 +218,13 @@ comes next. Same layout as the Resistance: Fall of Man roadmap.
   those waits late (unlocked 22 -> 33 fps once it waits 20000 reads before
   sleeping, and at 30 fps 26.5 -> 28.8 fps with less CPU). The
   field-of-view patch is in too (`RES_FOV`, a launcher choice; checked in a
-  frame dump at 0.7). Still to do: a 120 Hz vblank clock, a player's run.
+  frame dump at 0.7). Measured again on 2026-12-04 with the Mac quiet,
+  headless in the first level: 39.5 fps on average unlocked (36 at worst).
+  The 120 Hz vblank clock is already there (`PS3_VBLANK_HZ=120`) but gives
+  nothing yet (39.6 fps), since it only matters past 60 fps, so the launcher
+  doesn't set it. The limit now is one SPU worker at about 95% of a core,
+  running one job module (jobmod `8428f989a2ab`) that the other workers don't
+  share. Still to do: split or speed up that job, a player's run.
 - [x] The desktop launcher (`launcher/`, adapted from the Resistance: Fall of
   Man port's), with a one-click install and decryption without RPCS3.
 - [x] A release build of the launcher (v0.2.2 on, 2026-11-14): signed ad

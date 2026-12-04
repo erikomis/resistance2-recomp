@@ -232,8 +232,14 @@ vem a seguir. Mesma organização do roadmap do Resistance: Fall of Man.
   do relógio vindo do port do Resistance 3 atrasava essas esperas (destravado
   22 -> 33 fps quando ele espera 20000 leituras antes de dormir, e a 30 fps
   26,5 -> 28,8 fps com menos CPU). O patch de campo de visão também entrou
-  (`RES_FOV`, uma escolha no launcher; conferido numa captura em 0,7). Falta:
-  um relógio de vblank a 120 Hz, uma rodada de um jogador.
+  (`RES_FOV`, uma escolha no launcher; conferido numa captura em 0,7).
+  Medido de novo em 04/12/2026 com o Mac livre, sem janela na primeira fase:
+  39,5 fps de média destravado (36 no pior momento). O relógio de vblank a
+  120 Hz já existe (`PS3_VBLANK_HZ=120`), mas ainda não muda nada (39,6 fps),
+  porque só faz diferença acima de 60 fps; por isso o launcher não o liga. O
+  limite agora é uma thread de SPU a uns 95% de um núcleo, rodando um único
+  módulo de tarefa (jobmod `8428f989a2ab`) que as outras não dividem. Falta:
+  dividir ou acelerar essa tarefa, uma rodada de um jogador.
 - [x] O launcher de desktop (`launcher/`, adaptado do port do Resistance: Fall
   of Man), com instalação em um clique e descriptografia sem o RPCS3.
 - [x] Um build de release do launcher (a partir da v0.2.2, 14/11/2026):
