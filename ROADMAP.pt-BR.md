@@ -97,8 +97,8 @@ vem a seguir. Mesma organização do roadmap do Resistance: Fall of Man.
   L2 tem uma resistência leve. Os outros controles continuam com gatilhos
   livres. `PS3_PAD_ADAPTIVE=0` desliga, `PS3_PAD_FIRE_AT` muda o ponto do
   aperto; um botão no launcher, e um botão Atirar com R2 (estilo PS5) na
-  página Controles que troca L1/R1 com L2/R2. Ainda não sentido num DualSense
-  de verdade.
+  página Controles que troca L1/R1 com L2/R2. Sentido no DualSense de um
+  jogador, por USB, em 13/11/2026 (com o Steam fechado; veja abaixo).
 - [x] Geração de quadros MetalFX, vinda do port do inFAMOUS 2 (12/11/2026,
   `PS3_FRAMEGEN=1`, um botão no launcher, desligada por padrão, macOS 26+):
   um quadro gerado entre cada dois que o jogo desenha, com o HUD recolocado
@@ -162,6 +162,19 @@ vem a seguir. Mesma organização do roadmap do Resistance: Fall of Man.
   há nitidez (uma cópia a menos), uma captura do que está na tela
   (Cmd+Shift+S) e uma redução em luz linear experimental.
 
+- [x] Pipelines que eram a mesma pipeline (02/12/2026): a chave da pipeline
+  deixou de fora o estado de testes desligados (blend, profundidade,
+  stencil, culling) e texturas 3D ou cubo em unidades que o shader nem
+  amostra. Em 25 minutos da primeira fase, 967 pipelines eram 176
+  diferentes; desenhos pulados esperando pipeline 27 mil -> 1, imagem igual.
+- [x] Sem vazamento de memória (02/12/2026): 25 minutos sem janela na
+  primeira fase, memória estável em 1,58-1,63 GB.
+- [x] Contas de ponto flutuante do SPU pela metade do custo (03/12/2026):
+  cada operação de precisão simples do SPU consultava uma chave que custava
+  tanto quanto a conta; agora ela é escolhida na compilação, com resultados
+  idênticos. Mac livre: 30 fps cravados, CPU do jogo 218% -> 208%; com outras
+  oito threads ocupadas, 22,4 -> 25,8 fps.
+
 ## Próximos passos
 
 - [ ] (em andamento) Combate pesado abaixo de 30 fps: a geometria dos SPUs
@@ -190,7 +203,10 @@ vem a seguir. Mesma organização do roadmap do Resistance: Fall of Man.
   quente, sem janela: 28-30 fps na maioria, Twin Falls 18 e Chicago 21 (as
   mais pesadas); o vídeo de abertura de Orick rodou a 6-12 fps. Falta: jogar
   cada fase até o fim.
-- [ ] `RES_LEVEL=<n>`: confirmar se o EBOOT aceita `-level`.
+- [x] `RES_LEVEL=<n>`: confirmar se o EBOOT aceita `-level` (14/11/2026):
+  não aceita; com `-level` (ou `-checkpoint`) no `PS3_ARGV` o jogo vai para a
+  tela título do mesmo jeito. A tabela de opções fica em `0xD53400` e a fase
+  atual em `0x121160C`. As fases se abrem pelo Load Level com um save.
 - [x] Descobrir por que o front end deixa o port 0 desabilitado
   (04/12/2026): não deixa mais. A BackgroundThread do jogo liga o port 0
   (func_002E7F58, antes de preparar os troféus; depois de uma primeira
@@ -220,12 +236,14 @@ vem a seguir. Mesma organização do roadmap do Resistance: Fall of Man.
   um relógio de vblank a 120 Hz, uma rodada de um jogador.
 - [x] O launcher de desktop (`launcher/`, adaptado do port do Resistance: Fall
   of Man), com instalação em um clique e descriptografia sem o RPCS3.
-- [ ] Testar a instalação em um clique do começo ao fim num Mac limpo; um
-  build de release do launcher.
+- [x] Um build de release do launcher (a partir da v0.2.2, 14/11/2026):
+  assinado ad hoc, um zip para o RecompLauncher e um dmg em cada release do
+  GitHub.
+- [ ] Testar a instalação em um clique do começo ao fim num Mac limpo.
 - [ ] RecompLauncher: o perfil (`recomplauncher.json`), o `--prepare` sem
-  janela do launcher e o `scripts/package-recomplauncher.sh` já estão aqui;
-  falta uma release com esse zip, um prepare completo num Mac limpo e a
-  listagem no recomplauncher.com (README do launcher, "RecompLauncher").
+  janela do launcher e o `scripts/package-recomplauncher.sh` já estão aqui, e
+  toda release desde a v0.2.2 traz esse zip; falta um prepare completo num
+  Mac limpo e a listagem no recomplauncher.com (README do launcher, "RecompLauncher").
   Online pelo RecompLauncher (12/11/2026): a instalação compila a versão
   01.60 depois da campanha (sem nunca fazê-la falhar), um bloco Online roda
   o `--play-online` sem janela nos 30 fps do próprio jogo, o online ID é

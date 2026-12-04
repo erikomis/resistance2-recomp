@@ -88,7 +88,8 @@ comes next. Same layout as the Resistance: Fall of Man roadmap.
   Other controllers keep free triggers. `PS3_PAD_ADAPTIVE=0` turns it off,
   `PS3_PAD_FIRE_AT` moves the press point; a switch in the launcher, and a
   Fire with R2 (PS5 style) button on its Controls page that swaps L1/R1 with
-  L2/R2. Not yet felt on a real DualSense.
+  L2/R2. Felt on a player's DualSense over USB on 2026-11-13 (with Steam
+  closed; see below).
 - [x] MetalFX frame generation, from the inFAMOUS 2 port (2026-11-12,
   `PS3_FRAMEGEN=1`, a launcher switch, off by default, macOS 26+): one
   generated frame between every two the game renders, the HUD put back
@@ -150,6 +151,19 @@ comes next. Same layout as the Resistance: Fall of Man roadmap.
   the drawable when there is no sharpening (one copy less), a screenshot of
   what is shown (Cmd+Shift+S), and an experimental linear-light reduction.
 
+- [x] Pipelines that were the same pipeline (2026-12-02): the pipeline key
+  left out state of tests that are off (blend, depth, stencil, cull) and
+  volume or cube textures on units the shader never samples. In 25 minutes
+  of the first level, 967 pipelines were 176 different ones; draws skipped
+  waiting for a pipeline 27,000 -> 1, the picture unchanged.
+- [x] No memory leak (2026-12-02): 25 minutes headless in the first level,
+  footprint flat at 1.58-1.63 GB.
+- [x] SPU float math at half the cost (2026-12-03): each single-precision
+  SPU operation checked a run-time switch that cost as much as the math;
+  now chosen when building, results bit-identical. Quiet Mac: locked 30 fps,
+  the game's CPU 218% -> 208%; with eight other busy threads 22.4 -> 25.8
+  fps.
+
 ## Next
 
 - [ ] (in progress) Heavy combat below 30 fps: SPU-built geometry at new
@@ -176,7 +190,10 @@ comes next. Same layout as the Resistance: Fall of Man roadmap.
   every picture right. Hot Mac, headless: 28-30 fps in most, Twin Falls 18
   and Chicago 21 (the heaviest); the Orick intro movie ran at 6-12 fps.
   Not yet: playing each level through.
-- [ ] `RES_LEVEL=<n>`: confirm whether the EBOOT honours `-level`.
+- [x] `RES_LEVEL=<n>`: confirm whether the EBOOT honours `-level` (2026-11-14):
+  it does not; with `-level` (or `-checkpoint`) in `PS3_ARGV` the game still
+  goes to the title. Its option table is at `0xD53400` and the current level
+  in `0x121160C`. Levels are reached from Load Level with a save instead.
 - [x] Find out why the front end leaves port 0 disabled (2026-12-04): it no
   longer does. The game's BackgroundThread enables port 0 itself
   (func_002E7F58, before the trophy setup; after a first install the table
@@ -204,12 +221,13 @@ comes next. Same layout as the Resistance: Fall of Man roadmap.
   frame dump at 0.7). Still to do: a 120 Hz vblank clock, a player's run.
 - [x] The desktop launcher (`launcher/`, adapted from the Resistance: Fall of
   Man port's), with a one-click install and decryption without RPCS3.
-- [ ] Test the one-click install end to end on a clean Mac; a release build
-  of the launcher.
+- [x] A release build of the launcher (v0.2.2 on, 2026-11-14): signed ad
+  hoc, a zip for RecompLauncher and a dmg on each GitHub release.
+- [ ] Test the one-click install end to end on a clean Mac.
 - [ ] RecompLauncher: the profile (`recomplauncher.json`), the launcher's
-  headless `--prepare` and `scripts/package-recomplauncher.sh` are in; a
-  release with that zip attached, a full prepare on a clean Mac, and the
-  listing on recomplauncher.com are still to do (launcher README,
+  headless `--prepare` and `scripts/package-recomplauncher.sh` are in, and
+  every release since v0.2.2 has that zip attached; a full prepare on a
+  clean Mac and the listing on recomplauncher.com are still to do (launcher README,
   "RecompLauncher"). Online from RecompLauncher (2026-11-12): the setup
   builds the 01.60 version after the campaign (never failing it), an
   Online tile runs `--play-online` without a window at the game's own

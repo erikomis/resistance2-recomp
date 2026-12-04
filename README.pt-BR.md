@@ -282,7 +282,9 @@ Problemas conhecidos, em andamento:
   em endereços novos a cada quadro erra o cache de vértices (o
   reaproveitamento no mesmo quadro, acima, corta metade da conversão; falta
   mais).
-- **Aquecimento:** o jogo usa uns 3,5 núcleos de CPU a 30 fps; quando o
+- **Aquecimento:** o jogo usa uns 2,1 núcleos de CPU a 30 fps na primeira
+  fase (03/12/2026; eram 3,5 antes do trabalho na thread do RSX, no poll do
+  relógio e no SPU); quando o
   macOS acusa pressão térmica, a taxa pode cair para 11-19 fps por dezenas de
   segundos. A tradução relocável de SPU acima corta a parte do interpretador
   nessa carga; o efeito com a máquina quente ainda não foi medido.
@@ -487,7 +489,7 @@ vez da campanha) ele diz o quê. Detalhes e códigos de saída:
 | `RES_DATA` | saves, pastas de HDD e o log |
 | `RES_FRONTEND_PORT0=1` | liga o antigo hook de entrada do front end (desligado por padrão desde 04/12/2026) |
 | `RES_HTTP_POLL_COMPAT=0` | `cellHttpClientPollConnections` volta ao padrão do toolkit (agora ele responde "indisponível" para a thread HTTP do jogo não girar à toa) |
-| `RES_LEVEL=<n>` | passa `-level <n>` para o jogo; ainda não confirmado |
+| `RES_LEVEL=<n>` | passa `-level <n>` para o jogo; este executável ignora (conferido em 14/11/2026) |
 | `PS3_PAD_LOG=0` | desliga o log de botões do controle (ligado no `play.sh`) |
 | `PS3_PAD_ADAPTIVE=0` / `PS3_PAD_FIRE_AT=<10-90>` | desliga os gatilhos adaptáveis do DualSense / onde o R2 conta como apertado, em porcentagem do curso (50). O Steam com o Steam Input ligado toma conta do DualSense e os gatilhos e a luz ficam desligados: feche o Steam ou desligue o suporte a controles PlayStation nele (o log avisa quando o Steam está aberto) |
 | `PS3_PAD_LIGHT=<RRGGBB>\|off`, `PS3_PAD_LIGHT_HIT=0` | a barra de luz do DualSense / DualShock 4 (o laranja do Resistance 2, `ff5a00`, por padrão) / sem o brilho vermelho com a vibração do jogo |

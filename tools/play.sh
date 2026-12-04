@@ -18,8 +18,8 @@
 # PS3_PAD_LOG=0 turns that off. RES_FRONTEND_PORT0=1 turns on the old frontend
 # input hook (port/patches.cpp; off by default since 2026-12-04).
 #
-# RES_LEVEL=<n> passes "-level <n>" to the game (PS3_ARGV); whether this
-# EBOOT honours it is not confirmed yet.
+# RES_LEVEL=<n> passes "-level <n>" to the game (PS3_ARGV); this EBOOT
+# ignores it (checked 2026-11-14): use Load Level with a save.
 #
 # Needs the build from tools/rebuild.sh and the disc; see tools/env.sh for the
 # paths and overrides.

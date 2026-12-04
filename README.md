@@ -268,7 +268,9 @@ Known issues, being worked on:
 - **Heavy combat** can still drop below 30 fps: SPU-built geometry at new
   addresses every frame misses the vertex cache (same-frame reuse above
   halves the decode; more to do).
-- **Thermal throttling:** the game uses about 3.5 CPU cores at 30 fps; once
+- **Thermal throttling:** the game uses about 2.1 CPU cores at 30 fps in the
+  first level (2026-12-03; it was 3.5 before the RSX-thread, timebase-poll
+  and SPU work); once
   macOS reports thermal pressure, frame rate can fall to 11-19 fps for tens
   of seconds. The relocatable SPU lifts above cut the interpreter's share
   of that load; their effect on a hot machine is not measured yet.
@@ -467,7 +469,7 @@ campaign's first start) it says what. Details and exit codes:
 | `RES_DATA` | saves, HDD folders and the log |
 | `RES_FRONTEND_PORT0=1` | turns on the old front-end input hook (off by default since 2026-12-04) |
 | `RES_HTTP_POLL_COMPAT=0` | `cellHttpClientPollConnections` back to the toolkit's default (it now reports "unavailable" so the game's HTTP thread does not spin) |
-| `RES_LEVEL=<n>` | passes `-level <n>` to the game; not confirmed to work yet |
+| `RES_LEVEL=<n>` | passes `-level <n>` to the game; this executable ignores it (checked 2026-11-14) |
 | `PS3_PAD_LOG=0` | turns off the controller button log (on in `play.sh`) |
 | `PS3_PAD_ADAPTIVE=0` / `PS3_PAD_FIRE_AT=<10-90>` | turns off the DualSense adaptive triggers / where R2 reads as pressed, in percent of its travel (50). Steam with Steam Input on takes over the DualSense and its triggers and light bar stay off: quit Steam or turn off its PlayStation controller support (the log says so when Steam is running) |
 | `PS3_PAD_LIGHT=<RRGGBB>\|off`, `PS3_PAD_LIGHT_HIT=0` | the DualSense / DualShock 4 light bar (Resistance 2's orange, `ff5a00`, by default) / no red glow with the game's rumble |
