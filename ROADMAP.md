@@ -163,6 +163,11 @@ comes next. Same layout as the Resistance: Fall of Man roadmap.
   now chosen when building, results bit-identical. Quiet Mac: locked 30 fps,
   the game's CPU 218% -> 208%; with eight other busy threads 22.4 -> 25.8
   fps.
+- [x] A third less again (2026-12-04): ARM flush-to-zero beside
+  round-toward-zero, so each float operation checks only its result (1.12 ->
+  0.74 ns per fma), and a four-lane `csflt`/`cuflt`; bit-identical in the
+  tests. First level, quiet Mac: locked 30 fps with CPU 211% -> 176%,
+  unlocked 38.9 -> 53.3 fps.
 
 ## Next
 
@@ -222,9 +227,10 @@ comes next. Same layout as the Resistance: Fall of Man roadmap.
   headless in the first level: 39.5 fps on average unlocked (36 at worst).
   The 120 Hz vblank clock is already there (`PS3_VBLANK_HZ=120`) but gives
   nothing yet (39.6 fps), since it only matters past 60 fps, so the launcher
-  doesn't set it. The limit now is one SPU worker at about 95% of a core,
-  running one job module (jobmod `8428f989a2ab`) that the other workers don't
-  share. Still to do: split or speed up that job, a player's run.
+  doesn't set it. The limit was one SPU worker at about 95% of a core,
+  running one job list (the game gives each list one SPU) whose code is
+  float math; with that math a third cheaper (see above) the same run gives
+  53.3 fps. Still to do: the rest of the way to 60, a player's run.
 - [x] The desktop launcher (`launcher/`, adapted from the Resistance: Fall of
   Man port's), with a one-click install and decryption without RPCS3.
 - [x] A release build of the launcher (v0.2.2 on, 2026-11-14): signed ad

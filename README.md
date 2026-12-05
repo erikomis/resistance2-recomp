@@ -194,6 +194,19 @@ Since 2026-10-31:
   busy got faster: with eight other busy threads the first level went from
   22.4 to 25.8 fps; on a quiet Mac it stays at 30 fps with the game's CPU
   218% → 208%.
+- **And a third less again (2026-12-04).** Each of those operations still
+  spent about 20 instructions around one: it checked every operand for the
+  SPU's special cases (a denormal reads as zero, an exponent of 255 is a
+  large number rather than infinity) and every result for zero and
+  saturation. Turning on the ARM flush-to-zero mode beside round-toward-zero
+  makes the hardware handle the denormal cases, and an exponent-255 operand
+  always shows up in the result as an infinity or NaN, so only the result is
+  checked now: 1.12 → 0.74 ns per fma, bit-identical over the 16 million
+  test cases. The SPU integer-to-float conversion (`csflt`/`cuflt`), 6% of
+  the busiest SPU worker one lane at a time, now converts all four lanes at
+  once (0 mismatches in 204 million conversions). In the first level, quiet
+  Mac: locked 30 fps with the game's CPU 211% → 176%, and unlocked
+  (`RES_UNLOCK_FPS=1`) 38.9 → 53.3 fps on average, the worst second 19 → 32.
 
 What it took, with the cause of each:
 

@@ -174,6 +174,11 @@ vem a seguir. Mesma organização do roadmap do Resistance: Fall of Man.
   tanto quanto a conta; agora ela é escolhida na compilação, com resultados
   idênticos. Mac livre: 30 fps cravados, CPU do jogo 218% -> 208%; com outras
   oito threads ocupadas, 22,4 -> 25,8 fps.
+- [x] Mais um terço a menos (04/12/2026): flush-to-zero do ARM junto com o
+  arredondamento para zero, então cada conta de float confere só o
+  resultado (1,12 -> 0,74 ns por fma), e `csflt`/`cuflt` em quatro pistas
+  de uma vez; idêntico bit a bit nos testes. Primeira fase, Mac livre:
+  travado em 30 fps com CPU 211% -> 176%, destravado 38,9 -> 53,3 fps.
 
 ## Próximos passos
 
@@ -237,9 +242,10 @@ vem a seguir. Mesma organização do roadmap do Resistance: Fall of Man.
   39,5 fps de média destravado (36 no pior momento). O relógio de vblank a
   120 Hz já existe (`PS3_VBLANK_HZ=120`), mas ainda não muda nada (39,6 fps),
   porque só faz diferença acima de 60 fps; por isso o launcher não o liga. O
-  limite agora é uma thread de SPU a uns 95% de um núcleo, rodando um único
-  módulo de tarefa (jobmod `8428f989a2ab`) que as outras não dividem. Falta:
-  dividir ou acelerar essa tarefa, uma rodada de um jogador.
+  limite era uma thread de SPU a uns 95% de um núcleo, rodando uma lista de
+  tarefas (o jogo dá cada lista a um SPU só) cujo código é conta de float;
+  com essas contas um terço mais baratas (veja acima), a mesma rodada dá
+  53,3 fps. Falta: o resto do caminho até 60, uma rodada de um jogador.
 - [x] O launcher de desktop (`launcher/`, adaptado do port do Resistance: Fall
   of Man), com instalação em um clique e descriptografia sem o RPCS3.
 - [x] Um build de release do launcher (a partir da v0.2.2, 14/11/2026):

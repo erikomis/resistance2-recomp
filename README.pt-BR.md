@@ -203,6 +203,20 @@ Desde 31/10/2026:
   ficou mais rápida: com outras oito threads ocupadas, a primeira fase foi
   de 22,4 para 25,8 fps; com o Mac quieto continua em 30 fps, com a CPU do
   jogo em 218% → 208%.
+- **E mais um terço a menos (04/12/2026).** Cada uma dessas contas ainda
+  gastava umas 20 instruções em volta de uma: conferia cada operando para os
+  casos especiais do SPU (um denormal vale zero, um expoente 255 é um número
+  grande e não infinito) e cada resultado para zero e saturação. Ligar o
+  modo flush-to-zero do ARM junto com o arredondamento para zero faz o
+  próprio processador tratar os denormais, e um operando com expoente 255
+  sempre aparece no resultado como infinito ou NaN; então agora só o
+  resultado é conferido: 1,12 → 0,74 ns por fma, idêntico bit a bit nos 16
+  milhões de casos de teste. A conversão de inteiro para float do SPU
+  (`csflt`/`cuflt`), 6% da thread de SPU mais ocupada, uma pista por vez,
+  agora converte as quatro pistas juntas (0 diferenças em 204 milhões de
+  conversões). Na primeira fase, com o Mac livre: travado, 30 fps com a CPU
+  do jogo em 211% → 176%; destravado (`RES_UNLOCK_FPS=1`), 38,9 → 53,3 fps
+  de média, o pior segundo 19 → 32.
 
 O que foi preciso, com a causa de cada um:
 
