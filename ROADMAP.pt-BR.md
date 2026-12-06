@@ -235,7 +235,16 @@ vem a seguir. Mesma organização do roadmap do Resistance: Fall of Man.
   port 0 de propósito.
 - [ ] 30 fps constantes no jogo todo, sem travamentos. Em 30/10/2026 a
   gameplay normal fica em 28–30 fps (eram 14,5) e os quadros de 100 ms ou
-  mais caíram de 27 para uns 3 por minuto; falta o combate pesado.
+  mais caíram de 27 para uns 3 por minuto; falta o combate pesado. Medido de
+  novo em 06/12/2026, Mac livre, sem janela, no primeiro checkpoint de cada
+  fase no Normal (o save 100%, andando um pouco para frente), depois das
+  contas de float do SPU mais baratas: todas as fases ficam em 30 fps
+  (29,5-30,0 de média). Twin Falls (18 em 14/11, com o Mac ocupado) e
+  Chicago (21) agora também ficam em 30. A única queda de verdade foi em
+  Orick, uns 10 s a 16-25 fps, com a thread do RSX ocupada e, em volta,
+  código do SPU rodando no interpretador a até 100 milhões de instruções/s
+  (a imagem de job que carrega num endereço variável da memória local,
+  ainda sem lift). Falta: combate pesado, alguém jogando.
 - [ ] (em andamento) Depois, 60 fps. Feito (14/11/2026): o "Unlock FPS" da
   comunidade para a 01.00 (patch.yml do RPCS3, Whatcookie) como
   `RES_UNLOCK_FPS=1` e um botão no launcher: os tempos mínimos escritos no

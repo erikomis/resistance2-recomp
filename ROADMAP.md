@@ -221,7 +221,15 @@ comes next. Same layout as the Resistance: Fall of Man roadmap.
 - [ ] A constant 30 fps through the whole game, with no hangs. As of
   2026-10-30 normal gameplay holds 28–30 fps (was 14.5) and frames of 100 ms
   or more are down from 27 to about 3 a minute; heavy combat is what is
-  left.
+  left. Measured again on 2026-12-06, quiet Mac, headless, the first
+  checkpoint of every level on Normal (the 100% save, walking forward a
+  little), after the cheaper SPU float math: every level holds 30 fps
+  (29.5-30.0 on average). Twin Falls (18 on 2026-11-14 with the Mac busy)
+  and Chicago (21) now hold 30 too. The one real dip was in Orick, about
+  10 s at 16-25 fps, with the RSX thread busy and, around it, SPU code
+  running in the interpreter at up to 100 M instructions/s (the job image
+  that loads at a varying local-store address, still not lifted).
+  Still to do: heavy combat, a player's run.
 - [ ] (in progress) Then 60 fps. Done (2026-11-14): the community's "Unlock
   FPS" for 01.00 (RPCS3 patch.yml, Whatcookie) as `RES_UNLOCK_FPS=1` and a
   launcher switch: the timesteps written in `port/patches.cpp`, the two
