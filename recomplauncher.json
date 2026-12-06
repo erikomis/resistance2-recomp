@@ -83,8 +83,9 @@
       "id": "res_scale",
       "label": "Resolution",
       "group": "Picture",
-      "help": "What the game draws at. 720p is the PS3's own; higher is sharper and needs a faster Mac. Experimental.",
+      "help": "What the game draws at. 720p is the PS3's own; higher is sharper and needs a faster Mac; Automatic picks the one that fits your screen. Experimental.",
       "choices": [
+        { "label": "Automatic (matches the screen)", "set": { "resScale": "\"auto\"" } },
         { "label": "720p (PS3)", "set": { "resScale": "\"\"" } },
         { "label": "1080p", "set": { "resScale": "\"1.5\"" } },
         { "label": "1440p", "set": { "resScale": "\"2\"" } },
