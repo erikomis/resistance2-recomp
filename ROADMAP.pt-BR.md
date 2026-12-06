@@ -179,6 +179,16 @@ vem a seguir. Mesma organização do roadmap do Resistance: Fall of Man.
   resultado (1,12 -> 0,74 ns por fma), e `csflt`/`cuflt` em quatro pistas
   de uma vez; idêntico bit a bit nos testes. Primeira fase, Mac livre:
   travado em 30 fps com CPU 211% -> 176%, destravado 38,9 -> 53,3 fps.
+- [x] Resolução interna que acompanha a tela (06/12/2026, vindo do port do
+  PES 2013): `PS3_RES_SCALE=auto`, "Automática" no launcher, escolhe o maior
+  passo de um quarto (1 a 4) cuja imagem ainda cabe nos pixels onde o jogo
+  aparece: a tela em tela cheia ou sem bordas, senão a janela. Uma tela
+  múltipla de 720p recebe a imagem 1:1 (1080p 1,5, 1440p 2, 4K 3, 5K 4);
+  qualquer outra é ampliada um pouco em vez de reduzida, porque uma redução
+  por uma fração como 1,25 fica mais borrada que as duas. O host da janela
+  faz a conta antes de abrir o jogo e passa o número. Conferido com o host
+  neste Mac (janela 2560x1440 -> 2, tela cheia 3024x1964 -> 2,25) e nos
+  testes.
 
 ## Próximos passos
 

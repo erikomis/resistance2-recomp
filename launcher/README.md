@@ -92,7 +92,8 @@ next time the game starts.
   screen (`PS3_DISPLAY`, by the names `NSScreen` gives), vsync (`PS3_VSYNC=0`
   when off), "Your disc's icon in the Dock" (and "Use as the app's Finder
   icon"); image quality: profile, internal resolution (`PS3_RES_SCALE=1.5|2|3`,
-  labelled experimental), MetalFX upscaling (`PS3_UPSCALE=metalfx`), FXAA or
+  labelled experimental, or `auto`, "Automatic": the step that fits the
+  screen or window), MetalFX upscaling (`PS3_UPSCALE=metalfx`), FXAA or
   SMAA (`PS3_AA`), sharpening (`PS3_SHARPEN`), anisotropic filtering
   (`PS3_ANISO`), gamma override (`PS3_DISPLAY_GAMMA`); filters: vibrance,
   contrast, vignette, grain (`PS3_VIBRANCE`, `PS3_CONTRAST`, `PS3_VIGNETTE`,

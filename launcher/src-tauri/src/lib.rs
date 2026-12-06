@@ -98,7 +98,9 @@ pub struct Settings {
     /// frame between every two the game renders. Experimental, off.
     pub framegen: bool,
     /// PS3_RES_SCALE: the internal resolution as a multiple of 1280x720,
-    /// "" (native), "1.5" (1080p), "2" (1440p) or "3" (4K). Experimental.
+    /// "" (native), "1.5" (1080p), "2" (1440p), "3" (4K) or "auto" (the
+    /// window host picks it from the screen: the largest quarter step that
+    /// fits, 2 on a 1440p screen). Experimental.
     pub res_scale: String,
     /// The player's own ICON0.PNG in the Dock instead of the placeholder.
     pub game_icon: bool,
@@ -1305,7 +1307,11 @@ fn launch_env(s: &Settings, disc: &Path, play: &Path, input: &InputEnv) -> Vec<(
             set("PS3_LUT_STRENGTH", format!("{:.2}", s.lut_strength.clamp(0.0, 1.0)));
         }
     }
-    if let Some(k) = res_scale_value(&s.res_scale) {
+    if s.res_scale.trim() == "auto" {
+        // Worked out from the screen by the window host (or the game's own
+        // window); a build without it says so once and stays native.
+        set("PS3_RES_SCALE", "auto".into());
+    } else if let Some(k) = res_scale_value(&s.res_scale) {
         set("PS3_RES_SCALE", k);
     }
     // Texture packs: the folder and the enabled ones, first wins; the dump.
@@ -2266,6 +2272,7 @@ const FEATURE_MARKERS: &[&str] = &[
     "PS3_INPUT_MAP",                   // keyboard/mouse bindings, mouse camera, rumble
     "PS3_LUT_STRENGTH",                // SMAA and the present pass's filters
     "PS3_RES_SCALE",                   // internal resolution
+    "PS3_RES_SCALE=auto",              // the internal resolution picked from the screen
     "PS3_MODS_DIR",                    // texture packs
     "PS3_WINDOW_MODE",                 // the window host's modes, display, vsync
     "PS3_UPSCALE",                     // MetalFX in the window host
@@ -4464,6 +4471,9 @@ mod tests {
         for k in ["PS3_WINDOW_MODE", "PS3_INPUT_MODE", "PS3_AA", "PS3_RES_SCALE", "PS3_DISPLAY", "PS3_LUT_STRENGTH", "PS3_INPUT_MAP"] {
             assert!(!e.contains_key(k), "{k}");
         }
+        // "auto" goes through as it is: the window host turns it into a number
+        st.res_scale = "auto".into();
+        assert_eq!(env(&st, &InputEnv::default())["PS3_RES_SCALE"], "auto");
     }
 
     #[test]
@@ -4713,6 +4723,7 @@ mod tests {
         assert_eq!(res_scale_value("2.6").as_deref(), Some("2.5"));
         assert_eq!(res_scale_value("5"), None);
         assert_eq!(res_scale_value("1080p"), None);
+        assert_eq!(res_scale_value("auto"), None);
     }
 
     /// A launcher.json written by hand or by an older version loads with the

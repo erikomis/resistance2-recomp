@@ -168,6 +168,16 @@ comes next. Same layout as the Resistance: Fall of Man roadmap.
   0.74 ns per fma), and a four-lane `csflt`/`cuflt`; bit-identical in the
   tests. First level, quiet Mac: locked 30 fps with CPU 211% -> 176%,
   unlocked 38.9 -> 53.3 fps.
+- [x] Internal resolution that matches the screen (2026-12-06, from the
+  PES 2013 port): `PS3_RES_SCALE=auto`, "Automatic" in the launcher, picks
+  the largest quarter step (1 to 4) whose picture still fits the pixels the
+  game is shown in: the screen in fullscreen or borderless, the window
+  otherwise. A screen that is a multiple of 720p gets the picture 1:1 (1080p
+  1.5, 1440p 2, 4K 3, 5K 4); any other is scaled up a little rather than
+  down, since a reduction by a fraction like 1.25 is softer than either.
+  The window host works it out before starting the game and passes the
+  number on. Checked with the host on this Mac (window 2560x1440 -> 2,
+  fullscreen 3024x1964 -> 2.25) and in the unit tests.
 
 ## Next
 
