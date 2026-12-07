@@ -227,8 +227,13 @@ comes next. Same layout as the Resistance: Fall of Man roadmap.
   (29.5-30.0 on average). Twin Falls (18 on 2026-11-14 with the Mac busy)
   and Chicago (21) now hold 30 too. The one real dip was in Orick, about
   10 s at 16-25 fps, with the RSX thread busy and, around it, SPU code
-  running in the interpreter at up to 100 M instructions/s (the job image
-  that loads at a varying local-store address, still not lifted).
+  running in the interpreter at up to 100 M instructions/s. That code was
+  already lifted but never ran lifted: the lifter had glued 19 job modules
+  to the one before them, and a resident module covered its whole lifted
+  size, so the job's data, streamed right behind it, retired it. Fixed the
+  same day: Orick's interpreted SPU peak 130-167 → 22-34 M/s, its burst
+  reports 17-19 → 0-1 a run, 30.00 fps vs 29.86 back to back; Iceland,
+  Scotia Ship, Chicago and Bayou unchanged (29.8-30.0).
   Still to do: heavy combat, a player's run.
 - [ ] (in progress) Then 60 fps. Done (2026-11-14): the community's "Unlock
   FPS" for 01.00 (RPCS3 patch.yml, Whatcookie) as `RES_UNLOCK_FPS=1` and a

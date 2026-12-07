@@ -163,11 +163,17 @@ Desde 31/10/2026:
   segunda fase com o cache cheio: desenhos pulados 117 mil → 2 mil, mesma taxa
   de quadros, sem travada.
 - **Tradução relocável de SPU** (`tools/lift_r2_relocmods.py`, ligada;
-  `PS3_RELOCMODS=0` desliga): os 142 módulos SPU independentes de posição
+  `PS3_RELOCMODS=0` desliga): os 161 módulos SPU independentes de posição
   que os jobs carregam em qualquer lugar do LS eram interpretados.
   Traduzidos, os passos interpretados caem 80-95%. Com a máquina fria a taxa
   de quadros e a CPU não mudam no limite de 30 fps; a carga do interpretador
   quadruplica com a máquina quente, e é aí que a tradução mais economiza.
+  Até 06/12/2026 o tradutor achava 142: 19 módulos ficavam grudados no
+  anterior, então carregar um deles não batia com nada, e um módulo contava
+  como carregado pelo tamanho inteiro da tradução, então os dados do job,
+  que vêm logo atrás, pareciam sobrescrever o código. Com as duas coisas
+  corrigidas, as rajadas de SPU interpretada em Orick (até 130-167 milhões
+  de instruções/s) sumiram.
 - **Segunda fase (bay area): engasgos, cores estranhas, água que parecia
   seguir a câmera.** Os programas de pós-processamento e de água amostram
   alvos de renderização em coordenadas de texel, e a escala (1/largura,

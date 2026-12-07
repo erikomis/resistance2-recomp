@@ -157,11 +157,16 @@ Since 2026-10-31:
   cannot stall the game. Loading the second level with a warm cache: draws
   skipped 117,000 → 2,000, same frame rate, no stall.
 - **Relocatable SPU lifts** (`tools/lift_r2_relocmods.py`, on;
-  `PS3_RELOCMODS=0` turns them off): the 142 position-independent SPU
+  `PS3_RELOCMODS=0` turns them off): the 161 position-independent SPU
   modules the jobs load anywhere in local store were interpreted. Lifted,
   the interpreted steps fall by 80-95%. On a cool machine frame rate and CPU
   are unchanged at the 30 fps cap; the interpreter's load grows four-fold
-  when the host is hot, which is where the lifts save the most.
+  when the host is hot, which is where the lifts save the most. Until
+  2026-12-06 the lifter found 142: it took 19 modules for part of the one
+  before them, so the load of any of those matched nothing, and a module
+  counted as resident over its whole lifted size, so the job data streamed
+  right behind it looked like an overwrite. Both fixed, Orick's bursts of
+  interpreted SPU (up to 130-167 M instructions/s) are gone.
 - **Second level (bay area): hitches, strange colours, water that seemed to
   follow the camera.** Post-process and water programs sample render
   targets in texel coordinates, and the scale (1/width, 1/height) was baked

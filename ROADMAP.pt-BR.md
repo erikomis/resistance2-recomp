@@ -242,9 +242,14 @@ vem a seguir. Mesma organização do roadmap do Resistance: Fall of Man.
   (29,5-30,0 de média). Twin Falls (18 em 14/11, com o Mac ocupado) e
   Chicago (21) agora também ficam em 30. A única queda de verdade foi em
   Orick, uns 10 s a 16-25 fps, com a thread do RSX ocupada e, em volta,
-  código do SPU rodando no interpretador a até 100 milhões de instruções/s
-  (a imagem de job que carrega num endereço variável da memória local,
-  ainda sem lift). Falta: combate pesado, alguém jogando.
+  código do SPU rodando no interpretador a até 100 milhões de instruções/s.
+  Esse código já tinha lift, mas nunca rodava traduzido: o tradutor tinha
+  grudado 19 módulos de job no anterior, e um módulo carregado valia pelo
+  tamanho inteiro da tradução, então os dados do job, que vêm logo atrás,
+  o tiravam de cena. Corrigido no mesmo dia: pico de SPU interpretada em
+  Orick 130-167 → 22-34 M/s, avisos de rajada 17-19 → 0-1 por teste, 30,00
+  fps contra 29,86 lado a lado; Islândia, Scotia Ship, Chicago e Bayou sem
+  mudança (29,8-30,0). Falta: combate pesado, alguém jogando.
 - [ ] (em andamento) Depois, 60 fps. Feito (14/11/2026): o "Unlock FPS" da
   comunidade para a 01.00 (patch.yml do RPCS3, Whatcookie) como
   `RES_UNLOCK_FPS=1` e um botão no launcher: os tempos mínimos escritos no

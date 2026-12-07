@@ -31303,7 +31303,7 @@ index 0000000..5809552
 +    return s_fails ? 1 : 0;
 +}
 diff --git a/runtime/spu/spu_channels.c b/runtime/spu/spu_channels.c
-index 59f5e4b..20c41ea 100644
+index 59f5e4b..af6b25b 100644
 --- a/runtime/spu/spu_channels.c
 +++ b/runtime/spu/spu_channels.c
 @@ -16,6 +16,7 @@
@@ -31503,16 +31503,16 @@ index 59f5e4b..20c41ea 100644
 +}
 +
 +static mfc_engine* mfc_for_remember(spu_context* ctx, mfc_engine* e, uint64_t gen)
-+{
+ {
+-    { static volatile LONG started = 0; const char* e;
+-      if (!started && (e = getenv("SPU_PCSAMPLE")) && !InterlockedExchange(&started, 1))
+-          CreateThread(NULL, 0, spu_pcsample_thread, (LPVOID)(uintptr_t)(atoi(e) * 1000), 0, NULL); }
 +    t_mfc_ctx = ctx; t_mfc_eng = e; t_mfc_gen = gen;
 +    return e;
 +}
 +
 +static __attribute__((noinline)) mfc_engine* mfc_for_slow(spu_context* ctx)
- {
--    { static volatile LONG started = 0; const char* e;
--      if (!started && (e = getenv("SPU_PCSAMPLE")) && !InterlockedExchange(&started, 1))
--          CreateThread(NULL, 0, spu_pcsample_thread, (LPVOID)(uintptr_t)(atoi(e) * 1000), 0, NULL); }
++{
 +    /* getenv is looked up once: unset, this ran on every MFC channel write
 +     * and was the largest single cost in the SPU job threads' profile
 +     * (__findenv_locked under mfc_for). */
@@ -31807,7 +31807,7 @@ index 59f5e4b..20c41ea 100644
      }
      return -1;
  }
-@@ -1514,28 +1670,92 @@ int spu_have_function(uint32_t addr)
+@@ -1514,28 +1670,93 @@ int spu_have_function(uint32_t addr)
   * spu_fn_registry.c before the registry was consolidated into this TU. */
  spu_lifted_fn spu_lifted_lookup(const spu_context* ctx, uint32_t lsa)
  {
@@ -31847,9 +31847,11 @@ index 59f5e4b..20c41ea 100644
 -typedef struct { uint32_t src_ea; int image_id; uint8_t sig[16]; int has_sig; uint32_t span; } spu_ovl_src;
 +typedef struct { uint32_t src_ea; int image_id; uint8_t sig[16]; int has_sig; uint32_t span; uint32_t reloc; } spu_ovl_src;
  /* 6 FMOD codec/DSP overlays + up to 89 WWS job-code modules (all stream into
-  * the same job code buffer at LS 0x4000, dispatched by content signature). */
+- * the same job code buffer at LS 0x4000, dispatched by content signature). */
 -#define SPU_OVL_SRC_MAX 128
-+#define SPU_OVL_SRC_MAX 256
++ * the same job code buffer at LS 0x4000, dispatched by content signature)
++ * + R2's 161 relocatable job bodies. */
++#define SPU_OVL_SRC_MAX 512
  static spu_ovl_src s_ovl_src[SPU_OVL_SRC_MAX];
  static int s_ovl_src_count = 0;
  
@@ -31866,10 +31868,10 @@ index 59f5e4b..20c41ea 100644
 + * removed, and an EA is inserted before the source count that publishes its
 + * entry is release-stored. spu_overlay_note_get acquire-loads the count
 + * before probing, so any entry the scan would visit is already in the set. */
-+#define SPU_OVL_EA_SET 1024u
++#define SPU_OVL_EA_SET 2048u
 +static uint32_t s_ovl_ea_set[SPU_OVL_EA_SET];
 +static uint8_t s_ovl_ea_used[SPU_OVL_EA_SET];
-+static unsigned spu_ovl_ea_slot(uint32_t ea) { return (ea * 0x9E3779B1u) >> 22; }
++static unsigned spu_ovl_ea_slot(uint32_t ea) { return (ea * 0x9E3779B1u) >> 21; }
 +static void spu_ovl_ea_add(uint32_t ea)
 +{
 +    for (unsigned i = spu_ovl_ea_slot(ea), n = 0; n < SPU_OVL_EA_SET; ++n, i = (i + 1) & (SPU_OVL_EA_SET - 1)) {
@@ -31903,7 +31905,7 @@ index 59f5e4b..20c41ea 100644
      }
  }
  
-@@ -1548,16 +1768,37 @@ void spu_overlay_register_region(uint32_t content_ea, uint32_t span, int image_i
+@@ -1548,16 +1769,37 @@ void spu_overlay_register_region(uint32_t content_ea, uint32_t span, int image_i
      s_ovl_src[s_ovl_src_count - 1].span = span;
  }
  
@@ -31941,7 +31943,7 @@ index 59f5e4b..20c41ea 100644
      }
  }
  
-@@ -1565,7 +1806,10 @@ void spu_register_stack_reset_entry(uint32_t entry, int image_id)
+@@ -1565,7 +1807,10 @@ void spu_register_stack_reset_entry(uint32_t entry, int image_id)
   * a stack-switching routine without going through spu_indirect_branch. */
  void spu_check_stack_reset(spu_context* ctx, void (*fn)(spu_context*))
  {
@@ -31953,7 +31955,75 @@ index 59f5e4b..20c41ea 100644
      for (unsigned i = 0; i < s_stack_reset_count; ++i)
          if (ctx->pc == s_stack_reset[i].entry &&
              fn == spu_lookup(ctx->pc, s_stack_reset[i].image_id)) {
-@@ -1699,7 +1943,24 @@ void spu_overlay_note_get(spu_context* ctx, uint32_t ea, const uint8_t* ls, uint
+@@ -1695,37 +1940,181 @@ void spu_lockguard_check(spu_context* ctx, uint32_t ea, const uint8_t* src, uint
+                 ea, size, os, on, ns, nn); }
+ }
+ 
++/* SPU_GET_CODE_LOG=1|<img,img,...> (diagnostic): log each distinct (ea, lsa) GET of 256+
++ * bytes whose first 16 bytes are a 16-byte-aligned piece of a registered
++ * relocatable region, with the region's image and offset -- finds code a
++ * title copies from somewhere other than the registered EA, or in parts. */
++static void spu_get_code_log(spu_context* ctx, uint32_t ea, uint32_t lsa, const uint8_t* ls, uint32_t size)
++{
++    static int s_on = -1; static uint8_t s_only[4096]; static int s_filter;
++    if (s_on < 0) { const char* e = getenv("SPU_GET_CODE_LOG"); s_on = e && *e;
++        if (s_on && strcmp(e, "1")) for (const char* q = e; *q; ) { long v = strtol(q, (char**)&q, 10);
++            if (v > 0 && v < 4096) { s_only[v] = 1; s_filter = 1; } while (*q == ',') q++; if (*q && (*q < '0' || *q > '9')) break; } }
++    if (!s_on || size < (s_filter ? 16u : 256u) || !vm_base) return;
++    enum { NB = 1u << 18 };
++    static uint64_t* s_key; static uint32_t* s_val; static int s_built;   /* val: src idx << 20 | off */
++    static char s_mu;
++    while (__atomic_test_and_set(&s_mu, __ATOMIC_ACQUIRE)) sched_yield();
++    if (!s_built) {
++        s_built = 1;
++        s_key = calloc(NB, sizeof *s_key); s_val = calloc(NB, sizeof *s_val);
++        for (int i = 0; s_key && s_val && i < s_ovl_src_count; i++) {
++            const spu_ovl_src* o = &s_ovl_src[i];
++            if (!o->reloc || !o->span) continue;
++            if (s_filter && (o->image_id <= 0 || o->image_id >= 4096 || !s_only[o->image_id])) continue;
++            for (uint32_t off = 0; off + 16 <= o->span; off += s_filter ? 4 : 16) {
++                uint64_t a, b; memcpy(&a, vm_base + o->src_ea + off, 8); memcpy(&b, vm_base + o->src_ea + off + 8, 8);
++                if (a == b && (uint32_t)a == (uint32_t)(a >> 32)) continue;   /* padding / fill */
++                uint64_t k = (a * 0x9E3779B97F4A7C15ull) ^ b ^ (b >> 29); if (!k) k = 1;
++                for (uint32_t h = (uint32_t)(k >> 46); ; h = (h + 1) & (NB - 1)) {
++                    if (!s_key[h]) { s_key[h] = k; s_val[h] = ((uint32_t)i << 20) | off; break; }
++                    if (s_key[h] == k) break;
++                }
++            }
++        }
++    }
++    /* Unfiltered: the GET's first 16 bytes only. Filtered: every 16-byte
++     * step of the GET (code can follow a header in the same transfer). */
++    for (uint32_t g = 0; s_key && g + 16 <= size && (s_filter || g == 0); g += 16) {
++        const uint8_t* p = ls + g; uint32_t left = size - g;
++        uint64_t a, b; memcpy(&a, p, 8); memcpy(&b, p + 8, 8);
++        if (a == b && (uint32_t)a == (uint32_t)(a >> 32)) continue;
++        uint64_t k = (a * 0x9E3779B97F4A7C15ull) ^ b ^ (b >> 29); if (!k) k = 1;
++        int logged = 0;
++        for (uint32_t h = (uint32_t)(k >> 46); s_key[h]; h = (h + 1) & (NB - 1)) {
++            if (s_key[h] != k) continue;
++            const spu_ovl_src* o = &s_ovl_src[s_val[h] >> 20]; uint32_t off = s_val[h] & 0xFFFFF;
++            uint32_t cmp = o->span - off < left ? o->span - off : left;
++            if (cmp < (s_filter ? 64u : 128u)) break;
++            unsigned ndiff = 0;
++            for (uint32_t w = 0; w + 4 <= cmp; w += 4) ndiff += memcmp(p + w, vm_base + o->src_ea + off + w, 4) != 0;
++            if (ndiff * 8 > cmp / 4 || (ndiff && !s_filter)) break;   /* data that shares a 16-byte constant */
++            if (s_filter && (o->image_id <= 0 || o->image_id >= 4096 || !s_only[o->image_id])) break;
++            static uint64_t seen[512]; static int n;
++            uint64_t sk = ((uint64_t)ea << 32) | lsa; int dup = 0;
++            for (int i = 0; i < n; i++) if (seen[i] == sk) { dup = 1; break; }
++            if (!dup && n < 512) { seen[n++] = sk;
++                fprintf(stderr, "[get-code] img=%d ea=0x%08X -> lsa=0x%05X size=%u at +0x%X = image %d (ea 0x%08X span 0x%X) +0x%X base=0x%05X diffwords=%u/%u\n",
++                        ctx->image_id, ea, lsa, size, g, o->image_id, o->src_ea, o->span, off, (lsa + g - off) & 0xFFFFFu, ndiff, cmp / 4); }
++            logged = 1;
++            break;
++        }
++        if (logged) break;
++    }
++    __atomic_clear(&s_mu, __ATOMIC_RELEASE);
++}
++
+ void spu_overlay_note_get(spu_context* ctx, uint32_t ea, const uint8_t* ls, uint32_t size)
  {
      uint32_t lsa = (uint32_t)(ls - ctx->ls);
      spu_ovl_dump(ctx, ea, lsa, ls, size);
@@ -31975,13 +32045,30 @@ index 59f5e4b..20c41ea 100644
 +              fprintf(stderr, "[get-range] img=%d ea=0x%08X -> lsa=0x%05X size=%u\n",
 +                      ctx->image_id, ea, lsa, size); }
 +      } }
++    spu_get_code_log(ctx, ea, lsa, ls, size);
 +    for (unsigned slot = 0; slot < SPU_RESIDENT_CODE_SLOTS; ++slot) {
          if (!ctx->resident_code[slot].image_id) continue;
          uint32_t base = ctx->resident_code[slot].lsa;
          uint32_t end = base + ctx->resident_code[slot].size;
-@@ -1707,25 +1968,65 @@ void spu_overlay_note_get(spu_context* ctx, uint32_t ea, const uint8_t* ls, uint
-             (lsa < base || ea != ctx->resident_code[slot].source_ea + (lsa - base)))
++        /* The next piece of a relocatable image's load. */
++        if (ctx->resident_code[slot].reloc && lsa == end &&
++            ea == ctx->resident_code[slot].source_ea + (end - base) &&
++            ctx->resident_code[slot].size < ctx->resident_code[slot].span) {
++            uint32_t left = ctx->resident_code[slot].span - ctx->resident_code[slot].size;
++            ctx->resident_code[slot].size += size < left ? size : left;
++            continue;
++        }
+         if (lsa < end && lsa + size > base &&
+-            (lsa < base || ea != ctx->resident_code[slot].source_ea + (lsa - base)))
++            (lsa < base || ea != ctx->resident_code[slot].source_ea + (lsa - base))) {
++            /* SPU_RELOC_LOG=1: name each relocatable image a GET retires. */
++            { static int s_rl = -1; if (s_rl < 0) { const char* e = getenv("SPU_RELOC_LOG"); s_rl = e && *e == '1'; }
++              static int _n = 0; if (s_rl && ctx->resident_code[slot].reloc && PS3_LOG_FIRST(_n, 256))
++                fprintf(stderr, "[spu-ovl] img=%d reloc %d@0x%05X+0x%X retired by GET ea=0x%08X -> 0x%05X size=%u\n",
++                        ctx->image_id, ctx->resident_code[slot].image_id, base, ctx->resident_code[slot].size,
++                        ea, lsa, size); }
              ctx->resident_code[slot].image_id = 0;
++        }
      }
 -    for (int i = 0; i < s_ovl_src_count; i++) {
 +    int nsrc = __atomic_load_n(&s_ovl_src_count, __ATOMIC_ACQUIRE);
@@ -32035,7 +32122,15 @@ index 59f5e4b..20c41ea 100644
 +                                       slot == SPU_RESIDENT_CODE_SLOTS - 1u)))
                          continue;
                      ctx->resident_code[slot].lsa = lsa;
-                     ctx->resident_code[slot].size = o->span;
+-                    ctx->resident_code[slot].size = o->span;
++                    /* A relocatable image covers only the bytes this GET
++                     * brought (continuation GETs extend it): R2's job manager
++                     * loads a 13120-byte module whose lift spans 13184 and
++                     * streams data right behind it, and that data GET
++                     * retired a slot sized to the whole span -- the module
++                     * (and every job it ran) went to the interpreter. */
++                    ctx->resident_code[slot].size = (o->reloc && size < o->span) ? size : o->span;
++                    ctx->resident_code[slot].span = o->span;
                      ctx->resident_code[slot].source_ea = ea;
                      ctx->resident_code[slot].image_id = o->image_id;
 +                    ctx->resident_code[slot].reloc = o->reloc;
@@ -32049,7 +32144,7 @@ index 59f5e4b..20c41ea 100644
              if (ctx->resident_ovl != o->image_id) {
                  ctx->resident_ovl = o->image_id;
                  { static int _n = 0; if (PS3_LOG_FIRST(_n, 32))
-@@ -1792,6 +2093,33 @@ static void spu_ef_deliver_owed(spu_context* ctx, uint32_t wobj)
+@@ -1792,6 +2181,33 @@ static void spu_ef_deliver_owed(spu_context* ctx, uint32_t wobj)
                  (unsigned)bits, wobj); }
  }
  
@@ -32083,7 +32178,7 @@ index 59f5e4b..20c41ea 100644
  void spu_spurs_taskset_syscall(spu_context* ctx)   /* non-static: also called by the pure interpreter (spu_interp.c) */
  {
      uint32_t raw = ctx->gpr[3]._u32[0];
-@@ -1866,6 +2194,22 @@ void spu_spurs_taskset_syscall(spu_context* ctx)   /* non-static: also called by
+@@ -1866,6 +2282,22 @@ void spu_spurs_taskset_syscall(spu_context* ctx)   /* non-static: also called by
                           ((uint32_t)ctx->ls[0x2FDD] << 16) |
                           ((uint32_t)ctx->ls[0x2FDE] << 8)  |
                            (uint32_t)ctx->ls[0x2FDF]) & ~0xFu;
@@ -32106,7 +32201,7 @@ index 59f5e4b..20c41ea 100644
          /* SPURS_EF_SPU_REPLY=1 -- DIAGNOSTIC BISECT, NOT A FIX.
           *
           * The guest task is supposed to set its SPU->PPU flag (object+0x100)
-@@ -1917,6 +2261,20 @@ void spu_spurs_taskset_syscall(spu_context* ctx)   /* non-static: also called by
+@@ -1917,6 +2349,20 @@ void spu_spurs_taskset_syscall(spu_context* ctx)   /* non-static: also called by
              }
              yz_lockstep_block_begin(ctx);
              spu_taskset_parked_add(ts, tid, wobj);
@@ -32127,7 +32222,7 @@ index 59f5e4b..20c41ea 100644
              spu_taskset_wait_signal(ts, tid);
              spu_taskset_parked_del(ts, tid);
              yz_lockstep_block_end(ctx);
-@@ -2092,9 +2450,9 @@ static int spu_smc_microstep(spu_context* ctx)
+@@ -2092,9 +2538,9 @@ static int spu_smc_microstep(spu_context* ctx)
                        " microstep set -- handing to the interpreter (steps=%d)\n",
                        ctx->image_id, pc, w, steps); }
          ctx->pc = pc;
@@ -32140,7 +32235,7 @@ index 59f5e4b..20c41ea 100644
          const uint32_t return_pc = ctx->drain_ret_pc;
          uint32_t result = spu_interp_run_until(ctx, pc, return_pc);
          /* A live interpreter rejoin is a transfer, not a host return. Nested
-@@ -2116,6 +2474,10 @@ static int spu_smc_microstep(spu_context* ctx)
+@@ -2116,6 +2562,10 @@ static int spu_smc_microstep(spu_context* ctx)
      return 0;
  }
  
@@ -32151,7 +32246,7 @@ index 59f5e4b..20c41ea 100644
  void spu_indirect_branch(spu_context* ctx)
  {
      /* Real SPU bi/bisl mask the target to the 256 KB local store; the high bits
-@@ -2124,6 +2486,20 @@ void spu_indirect_branch(spu_context* ctx)
+@@ -2124,6 +2574,20 @@ void spu_indirect_branch(spu_context* ctx)
       * and falls into branch-to-0. All lifted funcs live below SPU_LS_SIZE, so
       * masking is a no-op for already-valid targets. */
      ctx->pc &= SPU_LS_MASK;
@@ -32172,7 +32267,7 @@ index 59f5e4b..20c41ea 100644
      /* Interrupt-return register restore (see spu_drain.c spu_irq_regs_save):
       * the WWS handler's save/restore shim lives at unlifted top-of-LS, so we
       * enforce the preserve-all-registers hardware contract here -- the first
-@@ -2157,10 +2533,36 @@ void spu_indirect_branch(spu_context* ctx)
+@@ -2157,10 +2621,36 @@ void spu_indirect_branch(spu_context* ctx)
              /* cellSpursModulePoll: report "no contention — keep running".
               * (The host scheduler admits bounded workers; this service does not preempt.) */
              unsigned n = ++g_spurs_pm_polls;
@@ -32211,7 +32306,7 @@ index 59f5e4b..20c41ea 100644
              ctx->pc = ctx->gpr[0]._u32[0] & SPU_LS_MASK;
              return;
          }
-@@ -2278,11 +2680,13 @@ void spu_indirect_branch(spu_context* ctx)
+@@ -2278,11 +2768,13 @@ void spu_indirect_branch(spu_context* ctx)
       * is 0 outside the region, so this only ever fires for genuine task code.) */
      spu_fn fn = NULL;
      int code_owner = 0;
@@ -32227,7 +32322,7 @@ index 59f5e4b..20c41ea 100644
              break;
          }
      }
-@@ -2415,7 +2819,7 @@ void spu_indirect_branch(spu_context* ctx)
+@@ -2415,7 +2907,7 @@ void spu_indirect_branch(spu_context* ctx)
              int img = spu_overlay_match_sig(&ctx->ls[codeBase]);
              if (img) {
                  if (ctx->resident_ovl != img) {
@@ -32305,7 +32400,7 @@ index bc7017d..3d3ed13 100644
              /* SPU_PUTLLC_WHY=1: name the agent that killed it. A PUTLLC that
               * always fails for "no reservation" is useless without knowing who
 diff --git a/runtime/spu/spu_context.h b/runtime/spu/spu_context.h
-index f46d415..27a8479 100644
+index f46d415..81c50c0 100644
 --- a/runtime/spu/spu_context.h
 +++ b/runtime/spu/spu_context.h
 @@ -39,17 +39,17 @@ extern "C" {
@@ -32344,7 +32439,7 @@ index f46d415..27a8479 100644
  typedef struct spu_context {
      /* 128 general-purpose 128-bit registers */
      SPU_ALIGN16 u128 gpr[128];
-@@ -284,12 +286,26 @@ typedef struct spu_context {
+@@ -284,12 +286,30 @@ typedef struct spu_context {
       * path recognizes a registered overlay's source EA and records which
       * overlay is now resident; dispatch retries a missed lookup against it. */
      int resident_ovl;
@@ -32356,11 +32451,15 @@ index f46d415..27a8479 100644
 +    /* reloc: the image was lifted at LS 0 (spu_overlay_register_region_reloc)
 +     * and runs wherever the GET put it; dispatch looks its functions up at
 +     * pc - lsa and sets code_base = lsa for the lifted code. */
++    /* size: bytes actually loaded, for a reloc image; span: its lifted size.
++     * A GET that continues the load (next EA, next LS address) grows size up
++     * to span. */
      struct {
          uint32_t lsa, size, source_ea;
          int image_id;
 -    } resident_code[4];
 +        uint32_t reloc;
++        uint32_t span;
 +    } resident_code[SPU_RESIDENT_CODE_SLOTS];
 +    /* Load address of the relocatable lift now running (see resident_code).
 +     * Code lifted with spu_lifter.py --relocatable adds it to every LS
@@ -32372,7 +32471,7 @@ index f46d415..27a8479 100644
  
      /* Resident SPURS-taskset TASK image id (0 = none) retires the id-0 wildcard
       * for co-resident tasks. A taskset may hold several tasks that all lift at the
-@@ -376,24 +392,46 @@ typedef struct spu_context {
+@@ -376,24 +396,46 @@ typedef struct spu_context {
      uint64_t list_stall_ea_base[32];      /* ea base (hi32 carries), per tag */
      uint32_t list_stall_cmd[32];          /* base (non-list) MFC command, per tag */
  
@@ -32435,7 +32534,7 @@ index f46d415..27a8479 100644
  /* Reserved LS addresses (inside the kernel area, below the 0xA00 policy-module
   * base) that the HLE kernel plants as exitToKernelAddr / selectWorkloadAddr in
   * the SpursKernelContext. A policy module branching to them is performing a
-@@ -481,27 +519,34 @@ static inline void spu_ls_write32(spu_context* ctx, uint32_t lsa, uint32_t val)
+@@ -481,27 +523,34 @@ static inline void spu_ls_write32(spu_context* ctx, uint32_t lsa, uint32_t val)
  #define SPU_BSWAP32(x) __builtin_bswap32(x)
  #define SPU_LS_FAST 1
  #endif
@@ -32489,7 +32588,7 @@ index f46d415..27a8479 100644
      /* SPU_LS_LOWREAD=1: a job that reads its OWN first bytes as data is
       * dereferencing a null base -- the job binary loads at LS 0, so [NULL+off]
       * returns its own instruction words. Report each distinct low address once,
-@@ -535,18 +580,31 @@ static __attribute__((noinline, cold)) void spu_ls_read_probe(const spu_context*
+@@ -535,18 +584,31 @@ static __attribute__((noinline, cold)) void spu_ls_read_probe(const spu_context*
                      off >> 6, (off >> 2) & 0xF, off);
          }
      }
@@ -32529,7 +32628,7 @@ index f46d415..27a8479 100644
      uint32_t w0, w1, w2, w3;
      memcpy(&w0, p,      4); memcpy(&w1, p + 4,  4);
      memcpy(&w2, p + 8,  4); memcpy(&w3, p + 12, 4);
-@@ -563,7 +621,7 @@ static inline u128 spu_ls_read128(const spu_context* ctx, uint32_t lsa)
+@@ -563,7 +625,7 @@ static inline u128 spu_ls_read128(const spu_context* ctx, uint32_t lsa)
      return v;
  }
  
@@ -32538,7 +32637,7 @@ index f46d415..27a8479 100644
  {
      if (lsa == 0x1320 && ctx->image_id == 2 && ctx->policy_mode) {
          extern int g_wws_code_probe;   /* defined in spu_channels.c, capped */
-@@ -591,12 +649,12 @@ static __attribute__((noinline, cold)) void spu_ls_write_probe_pre(spu_context*
+@@ -591,12 +653,12 @@ static __attribute__((noinline, cold)) void spu_ls_write_probe_pre(spu_context*
              #undef _RD32
          }
      }
@@ -32557,7 +32656,7 @@ index f46d415..27a8479 100644
      /* SPU_SMC_WATCH=<img>: self-modification detector. Log any store whose
       * target LS line falls inside that image's CODE segment (the segment
       * bounds come from SPU_SMC_LO/HI, default the pm_wwsjob range 0xA00..
-@@ -616,38 +674,44 @@ static __attribute__((noinline, cold)) void spu_ls_write_probe_smc(spu_context*
+@@ -616,38 +678,44 @@ static __attribute__((noinline, cold)) void spu_ls_write_probe_smc(spu_context*
        } }
  }
  
@@ -32634,7 +32733,7 @@ index f46d415..27a8479 100644
  /* ---------------------------------------------------------------------------
   * Preferred slot extraction
   *
-@@ -802,6 +866,11 @@ int  spu_tailret_enabled(void);
+@@ -802,6 +870,11 @@ int  spu_tailret_enabled(void);
   * unchanged (interrupt not taken) if LS 0 holds no branch instruction. */
  void (*spu_take_interrupt(spu_context* ctx,
                            void (*tf)(spu_context*)))(spu_context*);
@@ -32646,7 +32745,7 @@ index f46d415..27a8479 100644
  
  /* Drain a translated call up to its explicit architectural return PC. */
  void spu_drain_call(spu_context* ctx, uint32_t return_pc);
-@@ -877,6 +946,8 @@ static inline void spu_pchist_tick(const spu_context* ctx)
+@@ -877,6 +950,8 @@ static inline void spu_pchist_tick(const spu_context* ctx)
              if ((ctx)->int_enable &&                            \
                  ((ctx)->event_status & (ctx)->event_mask))      \
                  _tf = spu_take_interrupt((ctx), _tf);          \
@@ -32655,7 +32754,7 @@ index f46d415..27a8479 100644
              spu_pchist_tick(ctx);                              \
              g_spu_pch[g_spu_pch_n++ & 7u] =                    \
                  (uint32_t)((ctx)->pc & SPU_LS_MASK);           \
-@@ -884,6 +955,93 @@ static inline void spu_pchist_tick(const spu_context* ctx)
+@@ -884,6 +959,93 @@ static inline void spu_pchist_tick(const spu_context* ctx)
          }                                                      \
      } while (0)
  
@@ -33608,7 +33707,7 @@ index 3f7d733..bcfd655 100644
  
  
 diff --git a/runtime/spu/spu_interp.c b/runtime/spu/spu_interp.c
-index 90a2f77..34a3867 100644
+index 90a2f77..f46fea9 100644
 --- a/runtime/spu/spu_interp.c
 +++ b/runtime/spu/spu_interp.c
 @@ -19,6 +19,8 @@ uint32_t spu_rchcnt(spu_context* ctx, uint32_t channel);
@@ -33687,7 +33786,7 @@ index 90a2f77..34a3867 100644
          if (_g1>0) {
              int inr = (ctx->pc >= 0x26E80u && ctx->pc < 0x26F14u);
              if (inr) { _g1in = 1; }
-@@ -445,6 +482,61 @@ uint32_t spu_interp_run_until(spu_context* ctx, uint32_t start_lsa, uint32_t sto
+@@ -445,6 +482,66 @@ uint32_t spu_interp_run_until(spu_context* ctx, uint32_t start_lsa, uint32_t sto
          }
          if (_tr>0) { ring[rc&63]=ctx->pc; rc++; if(rn<64)rn++; }
          steps++;
@@ -33727,6 +33826,11 @@ index 90a2f77..34a3867 100644
 +                                fprintf(stderr, "]");
 +                                s_hcnt[best] = 0;
 +                            }
++                            fprintf(stderr, " slots:");
++                            for (unsigned r = 0; r < SPU_RESIDENT_CODE_SLOTS; r++)
++                                if (ctx->resident_code[r].image_id)
++                                    fprintf(stderr, " %d@0x%05X+0x%X", ctx->resident_code[r].image_id,
++                                            ctx->resident_code[r].lsa, ctx->resident_code[r].size);
 +                            fprintf(stderr, "\n");
 +                        }
 +                        for (int j = 0; j < HN; j++) s_hcnt[j] = 0;
@@ -34610,19 +34714,73 @@ index ac634cd..9bb670a 100644
       * must still round to nearest: 1 + (2^-53 + 2^-60) -> 1 + 2^-52. */
      {
 diff --git a/runtime/spu/tests/test_spu_lifted_start.c b/runtime/spu/tests/test_spu_lifted_start.c
-index 7f5ef56..6fa63c2 100644
+index 7f5ef56..55f6998 100644
 --- a/runtime/spu/tests/test_spu_lifted_start.c
 +++ b/runtime/spu/tests/test_spu_lifted_start.c
-@@ -104,6 +104,8 @@ int64_t lv2_spu_lock_line_classify(uint32_t a, uint64_t f) { (void)a; (void)f; r
+@@ -103,7 +103,10 @@ int64_t lv2_spu_lock_line_classify(uint32_t a, uint64_t f) { (void)a; (void)f; r
+ #include "../spu_helpers.h"
  void spu_wrch(spu_context*, uint32_t, u128);
  void spu_overlay_register_region(uint32_t, uint32_t, int);
++void spu_overlay_register_region_reloc(uint32_t, uint32_t, int);
  void spu_overlay_note_get(spu_context*, uint32_t, const uint8_t*, uint32_t);
 +void spu_overlay_register_source(uint32_t, int);
 +void spu_overlay_register_sig(const uint8_t sig[16], int);
  
  /* The lifted-code registry (spu_channels.c), which the test registers into. */
  typedef void (*test_spu_fn)(spu_context*);
-@@ -758,6 +760,84 @@ static void test_nonzero_link_return(void)
+@@ -411,6 +414,51 @@ static void test_resident_code_regions(void)
+     free(ctx);
+ }
+ 
++/* A relocatable image (lifted at LS 0) is resident over the bytes its GETs
++ * actually brought. Resistance 2 loads a 13120-byte module whose lift spans
++ * 13184 and streams the job's data right behind it: a slot sized to the
++ * whole span saw that data GET as an overwrite, and the module ran in the
++ * interpreter. */
++static void reloc_entry(spu_context* ctx) { ctx->gpr[3]._u32[0] = 91; ctx->gpr[4]._u32[0] = ctx->code_base; }
++static void reloc_tail(spu_context* ctx)  { ctx->gpr[3]._u32[0] = 92; ctx->gpr[4]._u32[0] = ctx->code_base; }
++static void test_reloc_partial_load(void)
++{
++    spu_context* ctx = (spu_context*)calloc(1, sizeof *ctx);
++    if (!ctx) { check(0, "allocate reloc context"); return; }
++    spu_context_init(ctx, 0);
++    spu_begin_image(91);
++    spu_register_function(0x30, reloc_entry);
++    spu_register_function(0x1280, reloc_tail);
++    spu_begin_image(0);
++    spu_overlay_register_region_reloc(0x880000, 0x1300, 91);
++    ctx->image_id = 84;
++    const uint32_t base = 0x21650;
++
++    /* Loaded short of the span, then data lands right behind it. */
++    spu_overlay_note_get(ctx, 0x880000, ctx->ls + base, 0x12C0);
++    spu_overlay_note_get(ctx, 0x4A500000, ctx->ls + base + 0x12C0, 0x400);
++    ctx->gpr[3]._u32[0] = 0; ctx->pc = base + 0x30; spu_indirect_branch(ctx);
++    check(ctx->gpr[3]._u32[0] == 91 && ctx->gpr[4]._u32[0] == base,
++          "data streamed behind a short relocatable load leaves it resident");
++
++    /* Loaded in two GETs: the second extends what is resident. */
++    const uint32_t b2 = 0x30000;
++    spu_overlay_note_get(ctx, 0x880000, ctx->ls + b2, 0x1000);
++    ctx->gpr[3]._u32[0] = 0; ctx->pc = b2 + 0x1280; spu_indirect_branch(ctx);
++    check(ctx->gpr[3]._u32[0] != 92, "code past a partial load is not resident yet");
++    spu_overlay_note_get(ctx, 0x881000, ctx->ls + b2 + 0x1000, 0x300);
++    ctx->gpr[3]._u32[0] = 0; ctx->pc = b2 + 0x1280; spu_indirect_branch(ctx);
++    check(ctx->gpr[3]._u32[0] == 92 && ctx->gpr[4]._u32[0] == b2,
++          "a continuation GET extends a relocatable load");
++
++    /* Overwriting loaded code still retires it. */
++    spu_overlay_note_get(ctx, 0x4A600000, ctx->ls + b2 + 0x100, 0x100);
++    ctx->gpr[3]._u32[0] = 0; ctx->pc = b2 + 0x30; spu_indirect_branch(ctx);
++    check(ctx->gpr[3]._u32[0] != 91, "overwriting loaded relocatable code retires it");
++    g_spu_trampoline_fn = 0;
++    free(ctx);
++}
++
+ /* A real taskset also stores 0xA70 in its API table. That address alone
+  * cannot distinguish Sony's resident scheduler from a synthetic HLE task. */
+ static void test_lle_taskset_syscall(void)
+@@ -758,6 +806,84 @@ static void test_nonzero_link_return(void)
      free(ctx);
  }
  
@@ -34707,7 +34865,14 @@ index 7f5ef56..6fa63c2 100644
  int main(void)
  {
      printf("SPU lifted thread-group start\n");
-@@ -773,6 +853,7 @@ int main(void)
+@@ -767,12 +893,14 @@ int main(void)
+     test_smc_branch_hints();
+     test_smc_xori();
+     test_resident_code_regions();
++    test_reloc_partial_load();
+     test_lle_taskset_syscall();
+     test_taskset_resume_identity();
+     test_guest_stack_reset();
      test_taskset_resume_stack();
      test_alternate_link_return();
      test_nonzero_link_return();

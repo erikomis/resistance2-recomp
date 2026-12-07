@@ -2,7 +2,7 @@
 """lift_r2_relocmods.py [EBOOT.elf] [--out port/spu/relocmods]
 
 The position-independent SPU code Resistance 2 runs inside its WWS jobs. The
-EBOOT carries 142 of these blobs: a 0x30-byte header (4 ila words that identify
+EBOOT carries 161 of these blobs: a 0x30-byte header (4 ila words that identify
 the blob, then small fields, 0xFFFFFF6F or 0xFFFFFFEF, and DEADDEAD padding) and
 the first function at +0x30. A job loads one wherever it has room in local store
 and calls into it, so a fixed-address lift cannot match them and they ran in the
@@ -41,10 +41,14 @@ HEADER = 0x30
 def find_blobs(d):
     starts = []
     for o in range(DATA_LO, DATA_HI - 32, 16):
-        w = struct.unpack_from('>8I', d, o)
+        w = struct.unpack_from('>9I', d, o)
         if not all((x >> 24) in (0x40, 0x41, 0x42, 0x43) for x in w[:4]):
             continue
-        if w[5] or w[6] or w[4] >= 0x40000 or w[7] >= 0x40000:
+        # Four small fields, then 0xFFFFFF6F or 0xFFFFFFEF. The 0xEF headers can
+        # carry nonzero middle fields (0x1B0, 0x980, 0x20, 0x10): requiring them
+        # zero merged 18 modules into the one before (0xE76780 spanned 55 KB) and
+        # missed one more, so a GET of any of them matched nothing.
+        if any(x >= 0x40000 for x in w[4:8]) or w[8] not in (0xFFFFFF6F, 0xFFFFFFEF):
             continue
         if d[o + 0x28:o + 0x30] != b'\xDE\xAD\xDE\xAD\xDE\xAD\xDE\xAD':
             continue
