@@ -24898,7 +24898,7 @@ index ecc53fc..390d263 100644
   * sampler sN, and turns TXL for that unit into SampleLevel(..., LOD 0).
   * Unmasked units retain the defined-zero fallback. */
 diff --git a/libs/video/rsx_vulkan_backend.c b/libs/video/rsx_vulkan_backend.c
-index b22e08f..0d2663a 100644
+index b22e08f..0230a14 100644
 --- a/libs/video/rsx_vulkan_backend.c
 +++ b/libs/video/rsx_vulkan_backend.c
 @@ -38,28 +38,45 @@
@@ -29626,7 +29626,7 @@ index b22e08f..0d2663a 100644
      if (topology < RSX_TOPOLOGY_POINTS || topology > RSX_TOPOLOGY_TRIANGLE_STRIP) return;
      vk_eng_pipe* P = &s_epipe[s_e2.pipeline - 1];
      if (!P->used || stride != P->stride) return;
-@@ -3371,67 +6490,982 @@ static void vk_eng_draw(void* user, rsx_topology topology, const void* vertices,
+@@ -3371,67 +6490,994 @@ static void vk_eng_draw(void* user, rsx_topology topology, const void* vertices,
      }
      const u32 w = rt0->w, h = rt0->h;
      vk_eng_obj* zo = vk_eng_get(s_eng_bound.depth, VK_ENG_DEPTH);
@@ -30282,8 +30282,16 @@ index b22e08f..0d2663a 100644
 +    const float x0 = (float)dx, x1 = (float)(dx + dw), y0 = (float)dy, y1 = (float)(dy + dh);
 +    const float u0 = (sx - 0.5f * xs) * ssx, u1 = (sx + ((float)dw - 0.5f) * xs) * ssx;
 +    const float v0 = (sy - 0.5f * ys) * ssy, v1 = (sy + ((float)dh - 0.5f) * ys) * ssy;
++    /* Clip space as D3D has it, +y up: the vertex stage flips Y on its way
++     * to Vulkan (setInvertY, rsx_shader_spirv.cpp), as for the guest's own
++     * shaders. With Vulkan's +y down here the quad landed mirrored about the
++     * target's middle, carrying its texture coordinates with it: a copy of
++     * the whole target came out upside down, and a partial one at the
++     * mirrored rows, cut by the scissor. Resistance 2's sprint blur goes
++     * through this copy -- the flipped and doubled picture on Android.
++     * Metal's copy takes its source from the pixel position and never had it. */
 +#define NX(x) (2.0f * (x) / lw - 1.0f)
-+#define NY(y) (2.0f * (y) / lh - 1.0f)
++#define NY(y) (1.0f - 2.0f * (y) / lh)
 +    const float vtx[6][8] = {
 +        { NX(x0), NY(y0), 0, 1, u0, v0, 0, 0 }, { NX(x1), NY(y0), 0, 1, u1, v0, 0, 0 },
 +        { NX(x0), NY(y1), 0, 1, u0, v1, 0, 0 }, { NX(x1), NY(y0), 0, 1, u1, v0, 0, 0 },
@@ -30301,6 +30309,10 @@ index b22e08f..0d2663a 100644
 +    vk_eng_bind_textures(user, textures, samplers, 1);
 +    vk_eng_set_viewport(user, 0, 0, lw, lh);
 +    vk_eng_set_scissor(user, dx, dy, dw, dh);
++    static u32 logs;
++    if (logs < 4 && ++logs)
++        VK_LOG("copy_rect %ux%u at %u,%u of %.0fx%.0f from %.1f,%.1f step %.2f,%.2f\n",
++               dw, dh, dx, dy, lw, lh, sx, sy, xs, ys);
 +    const u32 draws_before = s_g.draws;
 +    vk_eng_draw(user, RSX_TOPOLOGY_TRIANGLES, vtx, 6, 32, NULL, 0);
 +    const int ok = s_g.draws != draws_before;
@@ -30649,7 +30661,7 @@ index b22e08f..0d2663a 100644
  
  static const rsx_draw_backend s_vk_engine_backend = {
      .user                 = NULL,
-@@ -3440,19 +7474,23 @@ static const rsx_draw_backend s_vk_engine_backend = {
+@@ -3440,19 +7486,23 @@ static const rsx_draw_backend s_vk_engine_backend = {
      .submit_and_wait      = vk_eng_submit_and_wait,
      .texture_create       = vk_eng_texture_create,
      .texture_upload       = vk_eng_texture_upload,
@@ -30676,7 +30688,7 @@ index b22e08f..0d2663a 100644
      .bind_ps_constants    = vk_eng_bind_ps_constants,
      .bind_textures        = vk_eng_bind_textures,
      .bind_vertex_textures = vk_eng_bind_vertex_textures,
-@@ -3460,13 +7498,33 @@ static const rsx_draw_backend s_vk_engine_backend = {
+@@ -3460,13 +7510,33 @@ static const rsx_draw_backend s_vk_engine_backend = {
      .set_scissor          = vk_eng_set_scissor,
      .set_stencil_ref      = vk_eng_set_stencil_ref,
      .set_depth_bounds     = vk_eng_set_depth_bounds,
@@ -30710,7 +30722,7 @@ index b22e08f..0d2663a 100644
  };
  
  static rsx_backend s_vulkan_backend = {
-@@ -3484,6 +7542,45 @@ static rsx_backend s_vulkan_backend = {
+@@ -3484,6 +7554,45 @@ static rsx_backend s_vulkan_backend = {
  /* ---------------------------------------------------------------------------
   * Public entry points
   * -------------------------------------------------------------------------*/
@@ -30756,7 +30768,7 @@ index b22e08f..0d2663a 100644
  static int vk_init_all(u32 width, u32 height, const char* title)
  {
      pthread_mutex_init(&s_vk.queue_mu, NULL);
-@@ -3496,13 +7593,26 @@ static int vk_init_all(u32 width, u32 height, const char* title)
+@@ -3496,13 +7605,26 @@ static int vk_init_all(u32 width, u32 height, const char* title)
       * live title wants one now and then, not all of them. */
      { const char* e = getenv("PS3RECOMP_VK_DUMP_EVERY");
        s_vk.dump_every = (e && atoi(e) > 0) ? (u32)atoi(e) : 1; }
@@ -30784,7 +30796,7 @@ index b22e08f..0d2663a 100644
      VkInstanceCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
                                  .pApplicationInfo = &app };
      if (s_vk.windowed) {
-@@ -3521,9 +7631,9 @@ static int vk_init_all(u32 width, u32 height, const char* title)
+@@ -3521,9 +7643,9 @@ static int vk_init_all(u32 width, u32 height, const char* title)
      if (s_vk.windowed) {
          if (vk_load_wsi_instance_functions()) {
              vk_window_drop("the driver has no surface functions");
@@ -30796,7 +30808,7 @@ index b22e08f..0d2663a 100644
              vk_window_drop(why);
          }
      }
-@@ -3544,19 +7654,63 @@ static int vk_init_all(u32 width, u32 height, const char* title)
+@@ -3544,19 +7666,63 @@ static int vk_init_all(u32 width, u32 height, const char* title)
      memset(&want, 0, sizeof want);
      pvkGetPhysicalDeviceFeatures(s_vk.phys, &have);
      want.textureCompressionBC = have.textureCompressionBC;
@@ -30860,7 +30872,7 @@ index b22e08f..0d2663a 100644
      if (s_vk.windowed && vk_load_wsi_device_functions())
          vk_window_drop("the driver has no swapchain functions");
      pvkGetDeviceQueue(s_vk.device, s_vk.queue_family, 0, &s_vk.queue);
-@@ -3575,8 +7729,14 @@ static int vk_init_all(u32 width, u32 height, const char* title)
+@@ -3575,8 +7741,14 @@ static int vk_init_all(u32 width, u32 height, const char* title)
      /* The present's own (see vk_state). */
      VK_CHECK(pvkCreateCommandPool(s_vk.device, &pci, NULL, &s_vk.present_pool), "vkCreateCommandPool");
      cai.commandPool = s_vk.present_pool;
@@ -30877,7 +30889,7 @@ index b22e08f..0d2663a 100644
      VK_CHECK(pvkCreateFence(s_vk.device, &fci, NULL, &s_vk.window_fence), "vkCreateFence");
  
      if (vk_pick_depth_format()) return -1;
-@@ -3588,6 +7748,7 @@ static int vk_init_all(u32 width, u32 height, const char* title)
+@@ -3588,6 +7760,7 @@ static int vk_init_all(u32 width, u32 height, const char* title)
                          VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, s_vk.depth_aspect)) return -1;
      if (vk_create_host_buffer(&s_vk.readback, (VkDeviceSize)s_vk.width * s_vk.height * 4u,
                                VK_BUFFER_USAGE_TRANSFER_DST_BIT)) return -1;
@@ -30885,7 +30897,7 @@ index b22e08f..0d2663a 100644
      if (vk_create_render_pass()) return -1;
      if (vk_create_pipeline_objects()) return -1;
      if (vk_guest_init()) {
-@@ -3643,22 +7804,39 @@ int rsx_vulkan_backend_init(u32 width, u32 height, const char* title)
+@@ -3643,22 +7816,39 @@ int rsx_vulkan_backend_init(u32 width, u32 height, const char* title)
      else
          rsx_set_backend(&s_vulkan_backend);
      VK_LOG("%s path\n", s_vk.eng_active ? "register-file draw engine" : "vtable");
@@ -30927,7 +30939,7 @@ index b22e08f..0d2663a 100644
              if (rsx_vulkan_backend_pump_messages() != 0) break;
              vk_present_window();         /* FIFO: paced by the display */
          }
-@@ -3666,6 +7844,7 @@ void rsx_vulkan_backend_shutdown(void)
+@@ -3666,6 +7856,7 @@ void rsx_vulkan_backend_shutdown(void)
      if (s_vk.windowed || s_vk.window) vk_window_drop(NULL);
      if (s_vk.device) {
          vk_device_idle();
@@ -30935,7 +30947,7 @@ index b22e08f..0d2663a 100644
          vk_guest_shutdown();
          for (int i = 0; i < VK_PIPELINE_SLOTS; i++)
              if (s_vk.pipelines[i]) pvkDestroyPipeline(s_vk.device, s_vk.pipelines[i], NULL);
-@@ -3673,6 +7852,7 @@ void rsx_vulkan_backend_shutdown(void)
+@@ -3673,6 +7864,7 @@ void rsx_vulkan_backend_shutdown(void)
          if (s_vk.desc_pool)   pvkDestroyDescriptorPool(s_vk.device, s_vk.desc_pool, NULL);
          if (s_vk.set_layout)  pvkDestroyDescriptorSetLayout(s_vk.device, s_vk.set_layout, NULL);
          if (s_vk.sampler)     pvkDestroySampler(s_vk.device, s_vk.sampler, NULL);
@@ -30943,7 +30955,7 @@ index b22e08f..0d2663a 100644
          for (u32 i = 0; i < s_vk.samp_count; i++)
              pvkDestroySampler(s_vk.device, s_vk.samp_cache[i].s, NULL);
          if (s_vk.vs)          pvkDestroyShaderModule(s_vk.device, s_vk.vs, NULL);
-@@ -3683,17 +7863,25 @@ void rsx_vulkan_backend_shutdown(void)
+@@ -3683,17 +7875,25 @@ void rsx_vulkan_backend_shutdown(void)
          vk_destroy_image(&s_vk.dummy);
          vk_destroy_image(&s_vk.depth);
          vk_destroy_image(&s_vk.color);
@@ -30970,7 +30982,7 @@ index b22e08f..0d2663a 100644
      free(s_vk.cpu_verts);
      pthread_mutex_destroy(&s_vk.queue_mu);
      pthread_mutex_destroy(&s_vk.present_mu);
-@@ -3702,14 +7890,41 @@ void rsx_vulkan_backend_shutdown(void)
+@@ -3702,14 +7902,41 @@ void rsx_vulkan_backend_shutdown(void)
  
  int rsx_vulkan_backend_pump_messages(void)
  {
@@ -31012,7 +31024,7 @@ index b22e08f..0d2663a 100644
  }
  
  void rsx_vulkan_backend_present(void)
-@@ -3737,7 +7952,8 @@ void rsx_vulkan_backend_present_finish(void)
+@@ -3737,7 +7964,8 @@ void rsx_vulkan_backend_present_finish(void)
  
  u32 rsx_vulkan_backend_presented_center(void)
  {
@@ -31022,7 +31034,7 @@ index b22e08f..0d2663a 100644
  }
  
  u32 rsx_vulkan_backend_debug_color(void) { return s_vk.clear_argb; }
-@@ -3758,4 +7974,4 @@ int rsx_vulkan_backend_depth_bounds(void)
+@@ -3758,4 +7986,4 @@ int rsx_vulkan_backend_depth_bounds(void)
      return s_vk.eng_active && s_vk.depth_bounds_ok;
  }
  

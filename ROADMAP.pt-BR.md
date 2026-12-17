@@ -203,29 +203,18 @@ vem a seguir. Mesma organização do roadmap do Resistance: Fall of Man.
   controle físico conecta. Um tablet (Adreno 825): média de 15,6 → 27,7 fps
   na gameplay entre duas sessões em 16/12/2026. O que melhorar, do mais
   importante para o menos:
-  - [ ] **Controles na tela: andar para frente com o analógico de toque
-    vira a imagem de cabeça para baixo e a mostra duplicada; correr também
-    pode virá-la.** Já tentado: correr (L2) como botão que liga/desliga e
-    segura o eixo do gatilho esquerdo, segurar os botões de ação por no
-    mínimo 250 ms, o analógico de mirar só no canto superior direito, o de
-    andar no inferior esquerdo. Não resolveu. Achado em 17/12/2026: os
-    gatilhos são mandados em repouso como 0, que o SDL lê como gatilho meio
-    apertado (o eixo de um controle virtual vai de -32768, solto), e o
-    cellPad conta como apertado tudo acima de 3000. Com `PS3_PAD_LOG=1` o
-    controle parado mostra `buttons=0x0300`: L2 e R2 apertados o tempo
-    todo, então todo passo para frente é uma corrida. A imagem virando em
-    si é um defeito de renderização no Vulkan durante a corrida: apareceu
-    em 5 s andando com os alvos de AA 2x largos (o padrão) e não apareceu
-    em uns 25 s com `PS3RECOMP_NO_2X_AA=1` (um teste só). Próximo passo:
-    gatilhos em repouso em -32768, depois achar a passada que lê o alvo
-    largo de cabeça para baixo. Feito no mesmo dia: os gatilhos ficam em
-    -32768 em repouso (o controle parado agora mostra `buttons=0x0000`),
-    e um botão tocado rápido não fica mais preso (o mínimo de 250 ms
-    comparava dois relógios; o ✕ ficou apertado no log). Andando e
-    correndo por alguns minutos no tablet depois disso a imagem não
-    virou, então a causa pode ter ido embora com o L2/R2 preso; ainda
-    falta jogar mais tempo para ter certeza, e o defeito do alvo largo
-    voltaria a aparecer numa corrida de verdade se ainda existir.
+  - [x] **Controles na tela: andar para frente virava a imagem de cabeça
+    para baixo e a mostrava duplicada; correr também virava** (corrigido
+    em 17/12/2026, confirmado jogando no tablet). Eram dois defeitos: os
+    gatilhos da tela ficavam em 0 em repouso, que o SDL lê como meio
+    apertado, então o L2 (correr) e o R2 ficavam apertados o tempo todo e
+    todo passo era uma corrida; e a cópia de superfície do backend Vulkan
+    (`copy_rect`), que o borrão da corrida usa para reduzir a imagem,
+    montava o retângulo no espaço de recorte do Vulkan enquanto o shader
+    de vértice inverte o Y para o D3D, então a cópia saía espelhada e era
+    misturada por cima do quadro. Agora os gatilhos ficam em -32768, a
+    cópia usa o espaço do D3D, e um botão tocado rápido não fica mais
+    preso (o mínimo de 250 ms comparava dois relógios).
   - [ ] Conferir as texturas fase a fase (quebradas, pretas ou verdes).
   - [ ] A RSX trava de vez em quando ("GPU sit and spin timeout", 27 numa
     sessão): o relógio de quadros tinha subido para 100 µs em todas as

@@ -397,12 +397,8 @@ android/push_data.sh             # your EBOOT.elf, saves and disc into the app
 The APK and the data are made from your own disc: keep them to your own
 device. Known issues:
 
-- **On-screen controls:** walking forward with the touch stick used to flip
-  the picture upside down and show it twice: the on-screen L2/R2 never let
-  go, so every step was a sprint. That and a button that could stay
-  pressed are fixed, and a short test no longer showed the flip. It is not
-  confirmed over a long play yet: sprinting may still show it (see the
-  [roadmap](ROADMAP.md)).
+- Not a steady 30 fps: about 9 to 28 fps in gameplay on the test tablet,
+  depending on the scene and the session.
 - The RSX occasionally stalls ("GPU sit and spin timeout" in the log).
 - Not yet checked across levels for broken or wrongly coloured textures.
 
