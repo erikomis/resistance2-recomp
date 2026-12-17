@@ -218,11 +218,19 @@ vem a seguir. Mesma organização do roadmap do Resistance: Fall of Man.
     em 5 s andando com os alvos de AA 2x largos (o padrão) e não apareceu
     em uns 25 s com `PS3RECOMP_NO_2X_AA=1` (um teste só). Próximo passo:
     gatilhos em repouso em -32768, depois achar a passada que lê o alvo
-    largo de cabeça para baixo.
+    largo de cabeça para baixo. Feito no mesmo dia: os gatilhos ficam em
+    -32768 em repouso (o controle parado agora mostra `buttons=0x0000`),
+    e um botão tocado rápido não fica mais preso (o mínimo de 250 ms
+    comparava dois relógios; o ✕ ficou apertado no log). Andando e
+    correndo por alguns minutos no tablet depois disso a imagem não
+    virou, então a causa pode ter ido embora com o L2/R2 preso; ainda
+    falta jogar mais tempo para ter certeza, e o defeito do alvo largo
+    voltaria a aparecer numa corrida de verdade se ainda existir.
   - [ ] Conferir as texturas fase a fase (quebradas, pretas ou verdes).
   - [ ] A RSX trava de vez em quando ("GPU sit and spin timeout", 27 numa
     sessão): o relógio de quadros tinha subido para 100 µs em todas as
-    plataformas; voltou ao padrão de 50 µs, falta confirmar no tablet.
+    plataformas; voltou ao padrão de 50 µs, e uma sessão de 10 minutos
+    ainda teve 4.
   - [ ] Taxa de quadros nas cenas pesadas e calor em sessões longas.
 
 - [ ] (em andamento) Combate pesado abaixo de 30 fps: a geometria dos SPUs

@@ -205,11 +205,18 @@ comes next. Same layout as the Resistance: Fall of Man roadmap.
     showed up within 5 s of walking with the default 2x-wide AA targets,
     and not in about 25 s with `PS3RECOMP_NO_2X_AA=1` (one test). Next:
     rest the triggers at -32768, then find the pass that samples the wide
-    target upside down.
+    target upside down. Done the same day: the triggers rest at -32768
+    (the pad at rest now reads `buttons=0x0000`), and a button tapped
+    briefly no longer sticks (the 250 ms minimum hold compared two
+    clocks; ✕ stayed pressed in the log). Walking and sprinting for a
+    few minutes on the tablet after that did not flip the picture, so the
+    cause may be gone with the stuck L2/R2; it still needs a longer
+    play to be sure, and the wide-target fault would show up again
+    with a real sprint if it is still there.
   - [ ] Texture check level by level (broken, black or green textures).
   - [ ] The RSX stalls now and then ("GPU sit and spin timeout", 27 in a
     session): the frame clock had been raised to 100 µs on every platform;
-    it is back to its 50 µs default, still to be confirmed on the tablet.
+    it is back to its 50 µs default, and a 10-minute session still had 4.
   - [ ] Frame rate in heavy scenes and heat on long sessions.
 
 - [ ] (in progress) Heavy combat below 30 fps: SPU-built geometry at new

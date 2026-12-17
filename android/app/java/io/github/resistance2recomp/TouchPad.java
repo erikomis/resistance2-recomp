@@ -9,6 +9,7 @@ import android.graphics.RectF;
 import android.hardware.input.InputManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.HapticFeedbackConstants;
 import android.view.InputDevice;
 import android.view.MotionEvent;
@@ -140,8 +141,11 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
     private int sentButtons = -1, sentLx, sentLy, sentRx, sentRy, sentL2, sentR2;
 
     // Delayed release: keep buttons pressed for at least 250ms so the game registers them.
+    // Both times are SystemClock.uptimeMillis(), the Handler's own clock: the
+    // release runs at exactly releaseAt and a press in between cancels it.
     private static final int MIN_HOLD_MS = 250;
     private final long[] releaseAt = new long[32];
+    private final long[] pressedAt = new long[32];
 
     // Sprint toggle: press L2 once to start sprinting, press again to stop.
     private boolean sprintToggled = false;
@@ -452,25 +456,27 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
         owner[bit] = pid;
         pressed |= 1 << bit;
         releaseAt[bit] = 0; // cancel any pending delayed release
+        pressedAt[bit] = SystemClock.uptimeMillis();
     }
 
+    // The finger is gone: a short tap stays pressed until MIN_HOLD_MS after
+    // the press. The old version compared the Handler's uptime delay against
+    // the wall clock: a check that ran 1 ms early left the button pressed for
+    // good, and a new press inside the 250 ms was released by the old timer.
     private void release(int bit) {
-        if (needsHold(bit)) {
-            if (releaseAt[bit] == 0) {
-                releaseAt[bit] = System.currentTimeMillis() + MIN_HOLD_MS;
-                ui.postDelayed(() -> {
-                    if (System.currentTimeMillis() >= releaseAt[bit]) {
-                        owner[bit] = -1;
-                        pressed &= ~(1 << bit);
-                        releaseAt[bit] = 0;
-                        send();
-                        invalidate();
-                    }
-                }, MIN_HOLD_MS);
-            }
-        } else {
+        owner[bit] = -1;
+        final long due = pressedAt[bit] + MIN_HOLD_MS;
+        if (!needsHold(bit) || SystemClock.uptimeMillis() >= due) {
             releaseImmediate(bit);
+            return;
         }
+        releaseAt[bit] = due;
+        ui.postAtTime(() -> {
+            if (releaseAt[bit] != due) return; // pressed again, or released already
+            releaseImmediate(bit);
+            send();
+            invalidate();
+        }, due);
     }
 
     private void releaseImmediate(int bit) {

@@ -416,11 +416,12 @@ android/push_data.sh             # seu EBOOT.elf, saves e disco para dentro do a
 O APK e os dados são feitos do seu próprio disco: use só no seu aparelho.
 Problemas conhecidos:
 
-- **Controles na tela:** andar para frente com o analógico de toque às vezes
-  vira a imagem de cabeça para baixo e a mostra duplicada, e correr também
-  pode virá-la. Ainda não corrigido (a causa está sendo fechada no
-  [roadmap](ROADMAP.pt-BR.md)). Um controle físico (Bluetooth ou USB) não
-  tem o L2/R2 preso que causa isso, mas correr ainda pode mostrar o defeito.
+- **Controles na tela:** andar para frente com o analógico de toque virava
+  a imagem de cabeça para baixo e a mostrava duplicada: o L2/R2 da tela
+  nunca soltava, então todo passo era uma corrida. Isso e um botão que
+  podia ficar preso estão corrigidos, e um teste curto não mostrou mais a
+  imagem virando. Ainda não foi confirmado jogando bastante tempo: correr
+  ainda pode mostrar o defeito (veja o [roadmap](ROADMAP.pt-BR.md)).
 - A RSX às vezes trava por uns segundos ("GPU sit and spin timeout" no log).
 - Ainda não foi conferido fase a fase se há texturas quebradas ou com a cor
   errada.
