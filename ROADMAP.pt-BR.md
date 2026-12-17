@@ -215,6 +215,13 @@ vem a seguir. Mesma organização do roadmap do Resistance: Fall of Man.
     misturada por cima do quadro. Agora os gatilhos ficam em -32768, a
     cópia usa o espaço do D3D, e um botão tocado rápido não fica mais
     preso (o mínimo de 250 ms comparava dois relógios).
+  - [x] **Controles na tela feitos para tablet** (17/12/2026, testado no
+    tablet). Mirar arrastando na metade direita (a velocidade do dedo vira
+    o analógico direito, e o dedo parado para o giro) no lugar de um
+    analógico pequeno no canto. Zoom e correr são toques que ligam e
+    desligam. Um editor de layout (segure o olho) move e redimensiona cada
+    controle e ajusta a opacidade e a velocidade da mira. Fica salvo no
+    aparelho.
   - [ ] Conferir as texturas fase a fase (quebradas, pretas ou verdes).
   - [ ] A RSX trava de vez em quando ("GPU sit and spin timeout", 27 numa
     sessão): o relógio de quadros tinha subido para 100 µs em todas as

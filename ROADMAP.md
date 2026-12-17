@@ -202,6 +202,12 @@ comes next. Same layout as the Resistance: Fall of Man roadmap.
     out mirrored and was blended over the frame. The triggers now rest at
     -32768, the copy uses D3D's clip space, and a briefly tapped button
     no longer sticks (the 250 ms minimum hold compared two clocks).
+  - [x] **On-screen controls made for a tablet** (2026-12-17, tested on the
+    tablet). Aim by dragging on the right half (finger speed becomes
+    right-stick push, a still finger stops the turn) instead of a small
+    stick in the corner. Zoom and sprint are taps that switch on and off.
+    A layout editor (hold the eye) moves and sizes each control, and sets
+    opacity and aim speed. Saved on the device.
   - [ ] Texture check level by level (broken, black or green textures).
   - [ ] The RSX stalls now and then ("GPU sit and spin timeout", 27 in a
     session): the frame clock had been raised to 100 µs on every platform;

@@ -413,6 +413,15 @@ android/package_apk.sh --install # APK assinado para debug, instalado pelo adb
 android/push_data.sh             # seu EBOOT.elf, saves e disco para dentro do app
 ```
 
+Controles na tela (o lado nativo os vê como um controle): o círculo
+embaixo à esquerda anda, e arrastar o dedo em qualquer parte livre da metade
+direita mira (a câmera para quando o dedo para). L1 (zoom) e L2 (correr) são
+toques que ligam e desligam, e soltar o círculo de andar encerra a corrida.
+Um toque no olho no topo esconde os controles. Segurar o olho abre o editor:
+arraste qualquer controle e ajuste o tamanho, a opacidade, a velocidade da
+mira e se o zoom e a corrida são de tocar ou de segurar. O layout fica salvo
+no aparelho. Um controle físico os esconde.
+
 O APK e os dados são feitos do seu próprio disco: use só no seu aparelho.
 Problemas conhecidos:
 

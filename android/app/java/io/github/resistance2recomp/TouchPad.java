@@ -21,13 +21,16 @@ import android.view.View;
  * game controller (so cellPad sees an ordinary pad on the first free port).
  *
  * Layout rules (tablet, landscape):
- *  - Left thumb: fixed Mover ring bottom-left, L1 Zoom / L2 Correr just above
- *    it, compact D-pad and the rare buttons out of the thumb arc.
- *  - Right thumb: floating Mirar (a ghost ring appears where the thumb lands,
- *    with a dead zone, so turning never starts from a stray touch), a big
- *    Atirar on the right edge and the other actions in a second column.
- *  - Nothing is drawn over the game's ammo/grenade HUD (bottom-center-right)
- *    or the pause/score readouts.
+ *  - Left thumb: Mover ring bottom-left, L1 Zoom / L2 Correr above it, a
+ *    compact D-pad and the rare buttons out of the thumb arc.
+ *  - Right thumb: aim by dragging anywhere on the right half that is not a
+ *    button -- finger speed becomes right-stick push, a still finger stops
+ *    the turn. Atirar is big on the right edge, the other actions beside it.
+ *  - Zoom and Correr are taps that toggle (one finger fewer on glass); the
+ *    layout editor can turn them back into hold buttons. Letting go of the
+ *    Mover ring ends a toggled sprint.
+ *  - Long-press the eye (top centre) to edit the layout: drag anything, size,
+ *    opacity, aim speed. Tap the eye to hide/show the controls.
  *  - Yields port 0 and hides when a physical controller connects.
  */
 public class TouchPad extends View implements InputManager.InputDeviceListener {
@@ -43,11 +46,14 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
 
     static final class Btn {
         final int bit; final String glyph, label; final int color; final boolean pill;
-        float cx, cy, r, hw, hh;
+        float cx, cy, r, hw, hh;        // as drawn
+        float r0, hw0, hh0, s = 1f;     // default size and the editor's scale
         Btn(int bit, String glyph, String label, int color, boolean pill) {
             this.bit = bit; this.glyph = glyph; this.label = label;
             this.color = color; this.pill = pill;
         }
+        String key() { return "b" + bit; }
+        void size() { r = r0 * s; hw = hw0 * s; hh = hh0 * s; }
         boolean hit(float x, float y, float slop) {
             if (pill) return Math.abs(x - cx) <= hw * slop && Math.abs(y - cy) <= hh * slop;
             float dx = x - cx, dy = y - cy;
@@ -57,7 +63,7 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
 
     /** Fixed-anchor movement stick: deflection is measured from the ring centre. */
     static final class MoveStick {
-        float homeX, homeY, cx, cy, kx, ky, radius;
+        float homeX, homeY, cx, cy, kx, ky, radius, radius0, s = 1f;
         int pointer = -1, ax, ay;
         void reset() { pointer = -1; ax = ay = 0; cx = kx = homeX; cy = ky = homeY; }
         void anchor(int pid) { pointer = pid; cx = homeX; cy = homeY; }
@@ -74,34 +80,6 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
             ax = ay = 0;
             float m = cd / radius;
             final float dead = 0.18f, full = 0.80f;
-            if (m < dead) return;
-            float k = Math.min(1f, (m - dead) / (full - dead));
-            ax = Math.round((dx / d) * k * 32767f);
-            ay = Math.round((dy / d) * k * 32767f);
-        }
-    }
-
-    /** Floating look stick: appears where the thumb lands, ignores jitter. */
-    static final class LookStick {
-        float anchorX, anchorY, cx, cy, kx, ky, radius;
-        int pointer = -1, ax, ay;
-        void reset() { pointer = -1; ax = ay = 0; }
-        void anchor(int pid, float x, float y) {
-            pointer = pid; anchorX = cx = kx = x; anchorY = cy = ky = y; ax = ay = 0;
-        }
-        void move(float x, float y) {
-            float dx = x - cx, dy = y - cy;
-            float d = (float) Math.sqrt(dx * dx + dy * dy);
-            float cd = Math.min(d, radius);
-            if (d > 0.001f) {
-                kx = cx + (dx / d) * cd;
-                ky = cy + (dy / d) * cd;
-            } else {
-                kx = cx; ky = cy;
-            }
-            ax = ay = 0;
-            float m = cd / radius;
-            final float dead = 0.18f, full = 0.92f;
             if (m < dead) return;
             float k = Math.min(1f, (m - dead) / (full - dead));
             ax = Math.round((dx / d) * k * 32767f);
@@ -130,15 +108,37 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
     };
     private final Btn eye = new Btn(-1, "◉", "", Color.WHITE, true);
     private final MoveStick moveStick = new MoveStick();
-    private final LookStick lookStick = new LookStick();
 
-    private float padX, padY, padR, padArm;
+    /** The aim area: finger velocity (dt-normalized, smoothed) -> right stick. */
+    private final RectF lookZone = new RectF();
+    private int lookPointer = -1;
+    private float lookX, lookY, lookFull, lookMinStep, lookSens;
+    private float lookVx, lookVy;               // smoothed px per 16 ms
+    private long lookMoved;                     // uptime of the last accepted move
+    private int lookAx, lookAy;
+    private static final float LOOK_DEAD = 0.16f;   // past the game's stick dead zone cleanly
+    private static final long LOOK_HOLD_MS = 28;    // a finger still this long stops the turn
+    private final Runnable lookDecay = new Runnable() {
+        @Override public void run() {
+            if (lookPointer < 0) return;
+            if (SystemClock.uptimeMillis() - lookMoved >= LOOK_HOLD_MS
+                    && (lookAx != 0 || lookAy != 0 || lookVx != 0f || lookVy != 0f)) {
+                lookVx = lookVy = 0f;
+                lookAx = lookAy = 0;
+                send();
+            }
+            ui.postDelayed(this, 12);
+        }
+    };
+
+    private float padX, padY, padR, padArm, padS = 1f, padDg0, padDr0;
     private int padPointer = -1, padBits;
     private static final int PAD_MASK = (1 << UP) | (1 << DOWN) | (1 << LEFT) | (1 << RIGHT);
     private final int[] owner = new int[32];
     private int pressed;
     private boolean hidden, physical, attached;
     private int sentButtons = -1, sentLx, sentLy, sentRx, sentRy, sentL2, sentR2;
+    private float u = 1f;
 
     // Delayed release: keep buttons pressed for at least 250ms so the game registers them.
     // Both times are SystemClock.uptimeMillis(), the Handler's own clock: the
@@ -147,8 +147,31 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
     private final long[] releaseAt = new long[32];
     private final long[] pressedAt = new long[32];
 
-    // Sprint toggle: press L2 once to start sprinting, press again to stop.
-    private boolean sprintToggled = false;
+    // Toggles: a tap on L2 sprints until tapped again (or the Mover is let
+    // go), a tap on L1 zooms until tapped again. Either can be a hold button.
+    private boolean sprintOn, zoomOn, sprintToggle, zoomToggle;
+    private int opacity;                       // base alpha of the controls
+
+    // ---- layout editor ------------------------------------------------------
+    private static final long EDIT_PRESS_MS = 550;
+    private boolean editing;
+    private int eyePointer = -1;
+    private boolean eyeLong;
+    private final Runnable eyeHeld = new Runnable() {
+        @Override public void run() {
+            if (eyePointer < 0) return;
+            eyeLong = true;
+            enterEdit();
+        }
+    };
+    private static final Object PAD_EL = new Object(), MOVE_EL = new Object();
+    private Object sel;                        // Btn, PAD_EL, MOVE_EL or null (= everything)
+    private int dragPointer = -1;
+    private float dragX, dragY;
+    private boolean dragMoved;
+    private static final int E_SIZE_DN = 0, E_SIZE_UP = 1, E_OPA_DN = 2, E_OPA_UP = 3,
+            E_AIM_DN = 4, E_AIM_UP = 5, E_ZOOM = 6, E_RUN = 7, E_RESET = 8, E_DONE = 9;
+    private final Btn[] edBtns = new Btn[10];
 
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -161,9 +184,14 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
         super(c);
         prefs = c.getSharedPreferences("touchpad", Context.MODE_PRIVATE);
         hidden = prefs.getBoolean("hidden", false);
+        sprintToggle = prefs.getBoolean("sprintToggle", true);
+        zoomToggle = prefs.getBoolean("zoomToggle", true);
+        opacity = prefs.getInt("opacity", 0x54);
+        lookSens = prefs.getFloat("lookSens", 1f);
         stroke.setStyle(Paint.Style.STROKE);
         text.setTextAlign(Paint.Align.CENTER);
         java.util.Arrays.fill(owner, -1);
+        for (int i = 0; i < edBtns.length; i++) edBtns[i] = new Btn(-1, "", "", Color.WHITE, true);
         InputManager im = (InputManager) c.getSystemService(Context.INPUT_SERVICE);
         if (im != null) im.registerInputDeviceListener(this, ui);
         physical = hasPhysicalController();
@@ -194,6 +222,7 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
         boolean p = hasPhysicalController();
         if (p == physical) return;
         physical = p;
+        editing = false;
         releaseAll();
         ui.removeCallbacks(attachLoop);
         ui.post(attachLoop);
@@ -204,86 +233,178 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
     @Override public void onInputDeviceRemoved(int id) { devicesChanged(); }
     @Override public void onInputDeviceChanged(int id) { devicesChanged(); }
 
+    // ---- layout -------------------------------------------------------------
+
     @Override
     protected void onSizeChanged(int w, int h, int ow, int oh) {
-        float u = Math.min(w, h) / 100f;   // 1u = 1% of the short side
+        u = Math.min(w, h) / 100f;   // 1u = 1% of the short side
+        defaultLayout(w, h);
+        loadLayout(w, h);
+        applySizes();
 
-        // Top bar: SELECT / hide / START, kept inside the game image.
-        float topY = 7.4f * u;
-        placePill(BACK,  w / 2f - 13.5f * u, topY, 5.0f * u, 2.4f * u);
-        placePill(START, w / 2f + 13.5f * u, topY, 5.0f * u, 2.4f * u);
-        eye.cx = w / 2f; eye.cy = topY; eye.hw = 3.2f * u; eye.hh = 2.4f * u;
+        lookZone.set(w * 0.45f, 14f * u, w, h);   // the buttons are hit-tested first
+        lookMinStep = 0.08f * u;
+        lookRelease();
 
-        // Left column: L1/L2 sit well above the Mover ring.
-        place(L1, 9.0f * u, h - 50.0f * u, 5.2f * u);
-        place(L2, 22.0f * u, h - 50.0f * u, 5.2f * u);
-
-        float dx = 13.0f * u, dy = 30.0f * u, dg = 5.0f * u, dr = 3.3f * u;
-        place(UP,    dx,      dy - dg, dr);
-        place(DOWN,  dx,      dy + dg, dr);
-        place(LEFT,  dx - dg, dy,      dr);
-        place(RIGHT, dx + dg, dy,      dr);
-        padX = dx; padY = dy; padArm = dg; padR = dg + dr * 1.15f;
-
-        moveStick.radius = 14.0f * u;
-        moveStick.homeX = 14.0f * u;
-        moveStick.homeY = h - 14.0f * u;
-        moveStick.reset();
-
-        // Right column 1 (outer edge, thumb rest): Atirar, Alt, Granada.
-        place(R1, w - 9.5f * u, h - 25.0f * u, 7.8f * u);   // Atirar (big)
-        place(R2, w - 12.5f * u, h - 42.0f * u, 5.6f * u);  // Alt fire
-        place(B,  w - 12.0f * u, h - 58.0f * u, 5.2f * u);  // Granada
-
-        // Right column 2 (inner, above the ammo HUD): Pular, Recarregar.
-        place(A,  w - 28.0f * u, h - 26.0f * u, 6.0f * u);  // Pular
-        place(X,  w - 30.0f * u, h - 38.0f * u, 5.4f * u);  // Recarregar
-
-        // Rare buttons: top-right corner, clear of both thumbs' resting spot.
-        place(Y,  w - 26.0f * u, 12.0f * u, 4.8f * u);      // Arma
-        place(R3, w - 11.0f * u, 12.0f * u, 4.8f * u);      // Golpe
-
-        lookStick.radius = 11.0f * u;
-        lookStick.reset();
+        // Editor panel: two columns in the middle of the screen, where no
+        // control sits by default.
+        float colX = 12.5f * u, rowY = 8.2f * u, top = h / 2f - 14f * u;
+        for (int i = 0; i < edBtns.length; i++) {
+            Btn b = edBtns[i];
+            b.cx = w / 2f + (i % 2 == 0 ? -colX : colX);
+            b.cy = top + (i / 2) * rowY;
+            b.hw0 = 11.5f * u; b.hh0 = 3.3f * u;
+            b.size();
+        }
 
         text.setTextSize(3.4f * u);
         stroke.setStrokeWidth(0.34f * u);
         invalidate();
     }
 
+    /** The default tablet layout, before the editor's changes. */
+    private void defaultLayout(int w, int h) {
+        // Top bar: SELECT / eye / START, kept inside the game image.
+        float topY = 7.4f * u;
+        placePill(BACK,  w / 2f - 13.5f * u, topY, 5.0f * u, 2.4f * u);
+        placePill(START, w / 2f + 13.5f * u, topY, 5.0f * u, 2.4f * u);
+        eye.cx = w / 2f; eye.cy = topY; eye.hw0 = 3.2f * u; eye.hh0 = 2.4f * u; eye.size();
+
+        // Left column: L1/L2 sit well above the Mover ring, in reach of the thumb.
+        place(L1, 9.0f * u, h - 46.0f * u, 5.6f * u);
+        place(L2, 23.0f * u, h - 46.0f * u, 5.6f * u);
+
+        padX = 13.0f * u; padY = 30.0f * u; padDg0 = 5.0f * u; padDr0 = 3.3f * u; padS = 1f;
+
+        moveStick.radius0 = 15.0f * u;
+        moveStick.s = 1f;
+        moveStick.homeX = 18.0f * u;
+        moveStick.homeY = h - 18.0f * u;
+
+        // Right column 1 (outer edge, thumb rest): Atirar, Alt, Granada.
+        place(R1, w - 11.0f * u, h - 24.0f * u, 8.4f * u);   // Atirar (big)
+        place(R2, w - 12.5f * u, h - 43.0f * u, 5.6f * u);   // Alt fire
+        place(B,  w - 12.0f * u, h - 58.0f * u, 5.2f * u);   // Granada
+
+        // Right column 2 (inner, above the ammo HUD): Pular, Recarregar.
+        place(A,  w - 29.0f * u, h - 28.0f * u, 6.4f * u);   // Pular
+        place(X,  w - 31.0f * u, h - 44.0f * u, 5.4f * u);   // Recarregar
+
+        // Rare buttons: top-right corner, clear of both thumbs' resting spot.
+        place(Y,  w - 26.0f * u, 12.0f * u, 4.8f * u);       // Arma
+        place(R3, w - 11.0f * u, 12.0f * u, 4.8f * u);       // Golpe
+        for (Btn b : btns) b.s = 1f;
+    }
+
     private void place(int bit, float x, float y, float r) {
-        for (Btn b : btns) if (b.bit == bit) { b.cx = x; b.cy = y; b.r = r; }
+        for (Btn b : btns) if (b.bit == bit) { b.cx = x; b.cy = y; b.r0 = r; }
     }
 
     private void placePill(int bit, float x, float y, float hw, float hh) {
-        for (Btn b : btns) if (b.bit == bit) { b.cx = x; b.cy = y; b.hw = hw; b.hh = hh; }
+        for (Btn b : btns) if (b.bit == bit) { b.cx = x; b.cy = y; b.hw0 = hw; b.hh0 = hh; }
     }
+
+    private static boolean isPadArrow(Btn b) { return ((1 << b.bit) & PAD_MASK) != 0; }
+
+    /** Sizes from scales; the D-pad arrows follow the pad. */
+    private void applySizes() {
+        for (Btn b : btns) b.size();
+        float dg = padDg0 * padS, dr = padDr0 * padS;
+        for (Btn b : btns) {
+            if (b.bit == UP)    { b.cx = padX;      b.cy = padY - dg; b.r = dr; }
+            if (b.bit == DOWN)  { b.cx = padX;      b.cy = padY + dg; b.r = dr; }
+            if (b.bit == LEFT)  { b.cx = padX - dg; b.cy = padY;      b.r = dr; }
+            if (b.bit == RIGHT) { b.cx = padX + dg; b.cy = padY;      b.r = dr; }
+        }
+        padArm = dg; padR = dg + dr * 1.15f;
+        moveStick.radius = moveStick.radius0 * moveStick.s;
+        moveStick.reset();
+        lookFull = 2.6f * u / lookSens;
+    }
+
+    private static String keyOf(Object el) {
+        if (el == PAD_EL) return "pad";
+        if (el == MOVE_EL) return "move";
+        return ((Btn) el).key();
+    }
+
+    /** Saved positions are fractions of the screen, so a rotation or another
+     * screen keeps them in place; sizes are scales of the default. */
+    private void loadLayout(int w, int h) {
+        for (Btn b : btns) {
+            if (isPadArrow(b)) continue;
+            float[] v = loadEl(b.key());
+            if (v != null) { b.cx = v[0] * w; b.cy = v[1] * h; b.s = v[2]; }
+        }
+        float[] v = loadEl("pad");
+        if (v != null) { padX = v[0] * w; padY = v[1] * h; padS = v[2]; }
+        v = loadEl("move");
+        if (v != null) { moveStick.homeX = v[0] * w; moveStick.homeY = v[1] * h; moveStick.s = v[2]; }
+    }
+
+    private float[] loadEl(String key) {
+        String s = prefs.getString("L_" + key, null);
+        if (s == null) return null;
+        String[] p = s.split(",");
+        if (p.length != 3) return null;
+        try {
+            return new float[] { Float.parseFloat(p[0]), Float.parseFloat(p[1]), Float.parseFloat(p[2]) };
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private void saveEl(Object el) {
+        float x, y, s;
+        if (el == PAD_EL) { x = padX; y = padY; s = padS; }
+        else if (el == MOVE_EL) { x = moveStick.homeX; y = moveStick.homeY; s = moveStick.s; }
+        else { Btn b = (Btn) el; x = b.cx; y = b.cy; s = b.s; }
+        prefs.edit().putString("L_" + keyOf(el),
+                (x / getWidth()) + "," + (y / getHeight()) + "," + s).apply();
+    }
+
+    // ---- drawing ------------------------------------------------------------
 
     @Override
     protected void onDraw(Canvas c) {
         if (physical) return;
-        drawButton(c, eye, hidden ? 0x40 : 0x6A, false);
+        if (editing) { drawEditor(c); return; }
+        drawButton(c, eye, hidden ? 0x40 : Math.max(opacity, 0x50), false);
         if (hidden) return;
-        drawMoveStick(c);
-        drawLookStick(c);
-        fill.setColor(Color.argb(0x1E, 0, 0, 0));
-        c.drawCircle(padX, padY, padR, fill);
-        stroke.setColor(Color.argb(0x40, 255, 255, 255));
-        c.drawCircle(padX, padY, padR, stroke);
-        for (Btn b : btns) drawButton(c, b, 0x54, isDown(b.bit));
-        // Sprint indicator (top-left, near move stick)
-        if (sprintToggled) {
-            fill.setColor(Color.argb(0xE0, 0, 255, 0));
-            text.setColor(Color.argb(0xFF, 0, 255, 0));
-            text.setTextSize(text.getTextSize() * 0.7f);
-            c.drawText("SPRINT", moveStick.homeX, moveStick.homeY - moveStick.radius - text.getTextSize() * 1.5f, text);
-            text.setTextSize(text.getTextSize() / 0.7f);
+        drawMoveStick(c, opacity);
+        if (lookPointer >= 0) {     // where the aiming finger is
+            fill.setColor(Color.argb(0x30, 255, 255, 255));
+            c.drawCircle(lookX, lookY, 4.5f * u, fill);
         }
+        drawPad(c, opacity);
+        for (Btn b : btns) drawButton(c, b, opacity, isDown(b.bit) || shownOn(b.bit));
+        if (sprintOn) badge(c, "CORRENDO", moveStick.homeX, moveStick.homeY - moveStick.radius - 2.2f * u);
+        if (zoomOn) badge(c, "ZOOM", w2(), 13.5f * u);
+    }
+
+    private float w2() { return getWidth() / 2f; }
+
+    private boolean shownOn(int bit) { return (bit == L2 && sprintOn) || (bit == L1 && zoomOn); }
+
+    private void badge(Canvas c, String s, float x, float y) {
+        float size = text.getTextSize();
+        text.setTextSize(size * 0.7f);
+        text.setColor(Color.argb(0xF0, 120, 255, 120));
+        c.drawText(s, x, y, text);
+        text.setTextSize(size);
+    }
+
+    private void drawPad(Canvas c, int alpha) {
+        fill.setColor(Color.argb(Math.min(0xFF, alpha * 0x1E / 0x54), 0, 0, 0));
+        c.drawCircle(padX, padY, padR, fill);
+        stroke.setColor(Color.argb(Math.min(0xFF, alpha * 0x40 / 0x54), 255, 255, 255));
+        c.drawCircle(padX, padY, padR, stroke);
     }
 
     private void drawButton(Canvas c, Btn b, int alpha, boolean down) {
+        int a1 = Math.min(0xFF, alpha + 0x50), a2 = Math.min(0xFF, alpha + 0x70), a3 = Math.min(0xFF, alpha + 0x4A);
         fill.setColor(down ? Color.argb(0x92, 255, 255, 255) : Color.argb(alpha / 2, 0, 0, 0));
-        stroke.setColor(Color.argb(alpha + 0x50, Color.red(b.color), Color.green(b.color), Color.blue(b.color)));
+        stroke.setColor(Color.argb(a1, Color.red(b.color), Color.green(b.color), Color.blue(b.color)));
         if (b.pill) {
             pillRect.set(b.cx - b.hw, b.cy - b.hh, b.cx + b.hw, b.cy + b.hh);
             c.drawRoundRect(pillRect, b.hh, b.hh, fill);
@@ -294,44 +415,108 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
         }
         float size = text.getTextSize();
         if (b.pill) {
-            text.setTextSize(b.hh * 0.95f);
+            text.setTextSize(b.glyph.length() > 6 ? b.hh * 0.62f : b.hh * 0.95f);
         } else {
             text.setTextSize(b.glyph.length() > 2 ? size * 0.62f : b.r * 0.84f);
         }
-        text.setColor(Color.argb(alpha + 0x70, Color.red(b.color), Color.green(b.color), Color.blue(b.color)));
+        text.setColor(Color.argb(a2, Color.red(b.color), Color.green(b.color), Color.blue(b.color)));
         c.drawText(b.glyph, b.cx, b.cy + text.getTextSize() * 0.35f, text);
         if (!b.label.isEmpty() && !b.pill) {
-            text.setTextSize(size * 0.46f);
-            text.setColor(Color.argb(alpha + 0x4A, 255, 255, 255));
+            text.setTextSize(size * 0.46f * Math.max(0.8f, Math.min(1.3f, b.s)));
+            text.setColor(Color.argb(a3, 255, 255, 255));
             c.drawText(b.label, b.cx, b.cy + b.r + size * 0.52f, text);
         }
         text.setTextSize(size);
     }
 
-    private void drawMoveStick(Canvas c) {
+    private void drawMoveStick(Canvas c, int alpha) {
         boolean on = moveStick.pointer >= 0;
-        fill.setColor(Color.argb(0x24, 0, 0, 0));
+        float k = alpha / (float) 0x54;
+        fill.setColor(Color.argb(Math.min(0xFF, (int) (0x24 * k)), 0, 0, 0));
         c.drawCircle(moveStick.cx, moveStick.cy, moveStick.radius, fill);
-        stroke.setColor(Color.argb(on ? 0xB0 : 0x60, 255, 255, 255));
+        stroke.setColor(Color.argb(on ? 0xB0 : Math.min(0xFF, (int) (0x60 * k)), 255, 255, 255));
         c.drawCircle(moveStick.cx, moveStick.cy, moveStick.radius, stroke);
-        fill.setColor(Color.argb(on ? 0xB4 : 0x50, 255, 255, 255));
+        fill.setColor(Color.argb(on ? 0xB4 : Math.min(0xFF, (int) (0x50 * k)), 255, 255, 255));
         c.drawCircle(moveStick.kx, moveStick.ky, moveStick.radius * 0.36f, fill);
     }
 
-    private void drawLookStick(Canvas c) {
-        if (lookStick.pointer < 0) return;   // ghost: only while the thumb is down
-        fill.setColor(Color.argb(0x1C, 0, 0, 0));
-        c.drawCircle(lookStick.cx, lookStick.cy, lookStick.radius, fill);
-        stroke.setColor(Color.argb(0x88, 255, 255, 255));
-        c.drawCircle(lookStick.cx, lookStick.cy, lookStick.radius, stroke);
-        stroke.setColor(Color.argb(0x50, 255, 255, 255));
-        c.drawCircle(lookStick.cx, lookStick.cy, lookStick.radius * 0.11f, stroke);
-        fill.setColor(Color.argb(0xA0, 255, 255, 255));
-        c.drawCircle(lookStick.kx, lookStick.ky, lookStick.radius * 0.30f, fill);
+    private void drawEditor(Canvas c) {
+        c.drawColor(Color.argb(0x70, 0, 0, 0));
+        drawButton(c, eye, 0xA0, false);
+        drawMoveStick(c, opacity);
+        drawPad(c, opacity);
+        for (Btn b : btns) drawButton(c, b, opacity, false);
+        // The selection (or everything) gets a yellow halo.
+        stroke.setColor(Color.argb(0xE0, 255, 220, 60));
+        if (sel == null) {
+            stroke.setColor(Color.argb(0x70, 255, 220, 60));
+        }
+        for (Object el : elements())
+            if (sel == null || sel == el) haloOf(c, el);
+
+        float size = text.getTextSize();
+        text.setColor(Color.WHITE);
+        text.setTextSize(size * 0.8f);
+        float top = edBtns[0].cy - edBtns[0].hh - 5.5f * u;
+        c.drawText("Editar controles: arraste para mover", w2(), top, text);
+        text.setTextSize(size * 0.62f);
+        c.drawText(sel == null ? "Nada escolhido: Tamanho muda todos. Toque num controle para escolher."
+                               : "Tamanho muda só o escolhido. Toque fora para escolher todos.",
+                w2(), top + 3.4f * u, text);
+        text.setTextSize(size);
+        for (int i = 0; i < edBtns.length; i++) {
+            Btn b = edBtns[i];
+            fill.setColor(Color.argb(0xC8, 20, 20, 24));
+            stroke.setColor(Color.argb(0xD0, i == E_DONE ? 120 : 255, 255, i == E_DONE ? 120 : 255));
+            pillRect.set(b.cx - b.hw, b.cy - b.hh, b.cx + b.hw, b.cy + b.hh);
+            c.drawRoundRect(pillRect, b.hh, b.hh, fill);
+            c.drawRoundRect(pillRect, b.hh, b.hh, stroke);
+            text.setColor(Color.WHITE);
+            text.setTextSize(b.hh * 0.78f);
+            c.drawText(edLabel(i), b.cx, b.cy + text.getTextSize() * 0.35f, text);
+        }
+        text.setTextSize(size);
     }
 
+    private String edLabel(int i) {
+        switch (i) {
+            case E_SIZE_DN: return "Tamanho −";
+            case E_SIZE_UP: return "Tamanho +";
+            case E_OPA_DN:  return "Opacidade −";
+            case E_OPA_UP:  return "Opacidade + (" + Math.round(opacity * 100f / 0xC0) + "%)";
+            case E_AIM_DN:  return "Mira −";
+            case E_AIM_UP:  return "Mira + (" + String.format(java.util.Locale.ROOT, "%.1fx", lookSens) + ")";
+            case E_ZOOM:    return zoomToggle ? "Zoom: alternar" : "Zoom: segurar";
+            case E_RUN:     return sprintToggle ? "Correr: alternar" : "Correr: segurar";
+            case E_RESET:   return "Voltar ao padrão";
+            default:        return "Pronto";
+        }
+    }
+
+    private java.util.List<Object> elements() {
+        java.util.ArrayList<Object> l = new java.util.ArrayList<>();
+        for (Btn b : btns) if (!isPadArrow(b)) l.add(b);
+        l.add(PAD_EL);
+        l.add(MOVE_EL);
+        return l;
+    }
+
+    private void haloOf(Canvas c, Object el) {
+        float pad = 1.0f * u;
+        if (el == PAD_EL) { c.drawCircle(padX, padY, padR + pad, stroke); return; }
+        if (el == MOVE_EL) { c.drawCircle(moveStick.homeX, moveStick.homeY, moveStick.radius + pad, stroke); return; }
+        Btn b = (Btn) el;
+        if (b.pill) {
+            pillRect.set(b.cx - b.hw - pad, b.cy - b.hh - pad, b.cx + b.hw + pad, b.cy + b.hh + pad);
+            c.drawRoundRect(pillRect, b.hh + pad, b.hh + pad, stroke);
+        } else {
+            c.drawCircle(b.cx, b.cy, b.r + pad, stroke);
+        }
+    }
 
     private boolean isDown(int bit) { return (pressed & (1 << bit)) != 0; }
+
+    // ---- touch --------------------------------------------------------------
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
@@ -352,6 +537,8 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
                 up(pid);
                 break;
             case MotionEvent.ACTION_CANCEL:
+                eyePointer = -1; ui.removeCallbacks(eyeHeld);
+                dragPointer = -1;
                 releaseAll();
                 break;
         }
@@ -362,12 +549,13 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
 
     private void down(int pid, float x, float y) {
         if (eye.hit(x, y, 1.4f)) {
-            hidden = !hidden;
-            prefs.edit().putBoolean("hidden", hidden).apply();
-            if (hidden) releaseAll();
-            performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+            // Tap: hide/show (or leave the editor). Long press: the editor.
+            eyePointer = pid; eyeLong = false;
+            ui.removeCallbacks(eyeHeld);
+            ui.postDelayed(eyeHeld, EDIT_PRESS_MS);
             return;
         }
+        if (editing) { editDown(pid, x, y); return; }
         if (hidden) return;
         if (padPointer < 0 && inPad(x, y)) {
             padPointer = pid;
@@ -375,7 +563,7 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
             return;
         }
         for (Btn b : btns)
-            if (((1 << b.bit) & PAD_MASK) == 0 && b.hit(x, y, 1.18f)) {
+            if (!isPadArrow(b) && b.hit(x, y, 1.18f)) {
                 press(b.bit, pid);
                 performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
                 return;
@@ -384,24 +572,54 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
         if (moveStick.pointer < 0 && leftZone) {
             moveStick.anchor(pid);
             moveStick.move(x, y);
-        } else if (lookStick.pointer < 0 && x >= getWidth() * 0.70f && y < getHeight() * 0.70f) {
-            // Look stick ONLY in far-right upper area (thumb rest position for camera)
-            // This prevents accidental activation when moving thumb slides right
-            lookStick.anchor(pid, x, y);
+        } else if (lookPointer < 0 && lookZone.contains(x, y)) {
+            lookPointer = pid; lookX = x; lookY = y; lookVx = lookVy = 0f; lookAx = lookAy = 0;
+            lookMoved = SystemClock.uptimeMillis();
+            ui.removeCallbacks(lookDecay);
+            ui.postDelayed(lookDecay, 12);
         }
     }
 
+    /** Smoothed finger speed (px per 16 ms) -> stick push, past the dead zone. */
+    private static int lookAxis(float v, float full) {
+        float n = v / full;
+        float m = Math.min(1f, Math.abs(n));
+        if (m < 0.03f) return 0;                            // sensor jitter
+        float out = LOOK_DEAD + (1f - LOOK_DEAD) * m;
+        return Math.round(Math.signum(n) * out * 32767f);
+    }
+
+    private void lookRelease() {
+        lookPointer = -1; lookVx = lookVy = 0f; lookAx = lookAy = 0;
+        ui.removeCallbacks(lookDecay);
+    }
+
     private void moved(int pid, float x, float y) {
+        if (editing) { editMove(pid, x, y); return; }
         if (pid == moveStick.pointer) { moveStick.move(x, y); return; }
-        if (pid == lookStick.pointer) { lookStick.move(x, y); return; }
+        if (pid == lookPointer) {
+            float dx = x - lookX, dy = y - lookY;
+            if (dx * dx + dy * dy < lookMinStep * lookMinStep) return;
+            long now = SystemClock.uptimeMillis();
+            float dt = Math.max(6f, Math.min(48f, (float) (now - lookMoved)));
+            float scale = 16f / dt;
+            lookX = x; lookY = y;
+            lookVx = lookVx * 0.35f + (dx * scale) * 0.65f;
+            lookVy = lookVy * 0.35f + (dy * scale) * 0.65f;
+            lookAx = lookAxis(lookVx, lookFull);
+            lookAy = lookAxis(lookVy, lookFull);
+            lookMoved = now;
+            return;
+        }
         if (pid == padPointer) { padMove(x, y); return; }
+        // A finger held on a face button slides to the next one.
         int held = -1;
         for (int bit = 0; bit < 32; bit++) if (owner[bit] == pid) held = bit;
         if (held < 0 || held == R1 || held == R2 || held == R3 || held == L1 || held == L2
                 || held == BACK || held == START) return;
         for (Btn b : btns)
             if (b.bit != held && !b.pill && b.bit != R1 && b.bit != R2 && b.bit != R3
-                    && ((1 << b.bit) & PAD_MASK) == 0 && b.hit(x, y, 1.0f)) {
+                    && b.bit != L1 && b.bit != L2 && !isPadArrow(b) && b.hit(x, y, 1.0f)) {
                 releaseImmediate(held); // slide = immediate
                 press(b.bit, pid);
                 return;
@@ -409,8 +627,26 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
     }
 
     private void up(int pid) {
-        if (pid == moveStick.pointer) moveStick.reset();
-        if (pid == lookStick.pointer) lookStick.reset();
+        if (pid == eyePointer) {
+            eyePointer = -1;
+            ui.removeCallbacks(eyeHeld);
+            if (!eyeLong) {
+                if (editing) leaveEdit();
+                else {
+                    hidden = !hidden;
+                    prefs.edit().putBoolean("hidden", hidden).apply();
+                    if (hidden) releaseAll();
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+                }
+            }
+            return;
+        }
+        if (editing) { editUp(pid); return; }
+        if (pid == moveStick.pointer) {
+            moveStick.reset();
+            if (sprintOn && sprintToggle) sprintOn = false;   // stopping ends the run
+        }
+        if (pid == lookPointer) lookRelease();
         if (pid == padPointer) { padPointer = -1; padSet(0); }
         for (int bit = 0; bit < 32; bit++) if (owner[bit] == pid) release(bit);
     }
@@ -444,13 +680,16 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
     // Buttons that need minimum hold time (action buttons that the game misses on short taps)
     private static boolean needsHold(int bit) {
         return bit == A || bit == B || bit == X || bit == Y || bit == R1 || bit == R2 || bit == R3 || bit == L1;
-        // L2 is sprint toggle - tap to toggle, not hold
     }
 
     private void press(int bit, int pid) {
-        if (bit == L2) {
-            // L2 is sprint toggle - tap to toggle, don't hold
-            toggleSprint();
+        if (bit == L2 && sprintToggle) {
+            sprintOn = !sprintOn;
+            performHapticFeedback(sprintOn ? HapticFeedbackConstants.LONG_PRESS : HapticFeedbackConstants.KEYBOARD_TAP);
+            return;
+        }
+        if (bit == L1 && zoomToggle) {
+            zoomOn = !zoomOn;
             return;
         }
         owner[bit] = pid;
@@ -460,9 +699,9 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
     }
 
     // The finger is gone: a short tap stays pressed until MIN_HOLD_MS after
-    // the press. The old version compared the Handler's uptime delay against
-    // the wall clock: a check that ran 1 ms early left the button pressed for
-    // good, and a new press inside the 250 ms was released by the old timer.
+    // the press. Both clocks are uptimeMillis, the Handler's own, so the
+    // release can never run early and leave the button stuck, and a new
+    // press inside the 250 ms is not released by the old timer.
     private void release(int bit) {
         owner[bit] = -1;
         final long due = pressedAt[bit] + MIN_HOLD_MS;
@@ -489,26 +728,24 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
         java.util.Arrays.fill(owner, -1);
         java.util.Arrays.fill(releaseAt, 0);
         pressed = 0;
-        sprintToggled = false;
+        sprintOn = zoomOn = false;
         padPointer = -1; padBits = 0;
         moveStick.reset();
-        lookStick.reset();
+        lookRelease();
         send();
     }
 
     private void send() {
         if (!attached) return;
         int buttons = pressed & 0x7FFF;
-        // Sprint toggle: hold the L2 analog trigger (SDL_CONTROLLER_AXIS_TRIGGERLEFT)
-        // while toggled. L2 is a trigger axis, not a button, so it must go out
-        // through l2Trigger; the old bit-30 button was never sent to SDL.
-        int l2Trigger = (isDown(L2) || sprintToggled) ? 32767 : 0;
+        if (zoomOn) buttons |= 1 << L1;
+        // L2 is a trigger axis, not a button: sprint goes out through l2.
+        int l2Trigger = (isDown(L2) || sprintOn) ? 32767 : 0;
         int r2 = isDown(R2) ? 32767 : 0;
-        
-        int moveX = moveStick.ax;
-        int moveY = moveStick.ay;
-        int rx = lookStick.ax, ry = lookStick.ay;
-        
+        int moveX = editing ? 0 : moveStick.ax, moveY = editing ? 0 : moveStick.ay;
+        int rx = editing ? 0 : lookAx, ry = editing ? 0 : lookAy;
+        if (editing) { buttons = 0; l2Trigger = 0; r2 = 0; }
+
         if (buttons == sentButtons && moveX == sentLx && moveY == sentLy
                 && rx == sentRx && ry == sentRy && l2Trigger == sentL2 && r2 == sentR2) return;
         sentButtons = buttons; sentLx = moveX; sentLy = moveY;
@@ -516,11 +753,115 @@ public class TouchPad extends View implements InputManager.InputDeviceListener {
         nativeState(buttons, moveX, moveY, rx, ry, l2Trigger, r2);
     }
 
-    // Toggle sprint when L2 button is pressed (not held)
-    private void toggleSprint() {
-        sprintToggled = !sprintToggled;
-        performHapticFeedback(sprintToggled ? HapticFeedbackConstants.LONG_PRESS : HapticFeedbackConstants.KEYBOARD_TAP);
+    // ---- layout editor ------------------------------------------------------
+
+    private void enterEdit() {
+        releaseAll();
+        editing = true;
+        hidden = false;
+        prefs.edit().putBoolean("hidden", false).apply();
+        sel = null;
+        dragPointer = -1;
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         send();
+        invalidate();
+    }
+
+    private void leaveEdit() {
+        editing = false;
+        sel = null;
+        dragPointer = -1;
+        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+        sentButtons = -1;
+        send();
+        invalidate();
+    }
+
+    private Object elementAt(float x, float y) {
+        for (Btn b : btns) if (!isPadArrow(b) && b.hit(x, y, 1.1f)) return b;
+        if (inPad(x, y)) return PAD_EL;
+        float dx = x - moveStick.homeX, dy = y - moveStick.homeY;
+        if (dx * dx + dy * dy <= moveStick.radius * moveStick.radius) return MOVE_EL;
+        return null;
+    }
+
+    private void editDown(int pid, float x, float y) {
+        for (int i = 0; i < edBtns.length; i++)
+            if (edBtns[i].hit(x, y, 1.05f)) { editAction(i); return; }
+        if (dragPointer >= 0) return;
+        Object el = elementAt(x, y);
+        sel = el;
+        if (el != null) {
+            dragPointer = pid; dragX = x; dragY = y; dragMoved = false;
+            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+        }
+    }
+
+    private void editMove(int pid, float x, float y) {
+        if (pid != dragPointer || sel == null) return;
+        float dx = x - dragX, dy = y - dragY;
+        dragX = x; dragY = y;
+        if (dx == 0f && dy == 0f) return;
+        dragMoved = true;
+        float w = getWidth(), h = getHeight();
+        if (sel == PAD_EL) {
+            padX = clamp(padX + dx, 0, w); padY = clamp(padY + dy, 0, h);
+        } else if (sel == MOVE_EL) {
+            moveStick.homeX = clamp(moveStick.homeX + dx, 0, w);
+            moveStick.homeY = clamp(moveStick.homeY + dy, 0, h);
+        } else {
+            Btn b = (Btn) sel;
+            b.cx = clamp(b.cx + dx, 0, w); b.cy = clamp(b.cy + dy, 0, h);
+        }
+        applySizes();
+    }
+
+    private void editUp(int pid) {
+        if (pid != dragPointer) return;
+        dragPointer = -1;
+        if (dragMoved && sel != null) saveEl(sel);
+    }
+
+    private static float clamp(float v, float lo, float hi) { return Math.max(lo, Math.min(hi, v)); }
+
+    private void scaleEl(Object el, float k) {
+        if (el == PAD_EL) padS = clamp(padS * k, 0.5f, 2.2f);
+        else if (el == MOVE_EL) moveStick.s = clamp(moveStick.s * k, 0.5f, 2.2f);
+        else { Btn b = (Btn) el; b.s = clamp(b.s * k, 0.5f, 2.2f); }
+        saveEl(el);
+    }
+
+    private void editAction(int i) {
+        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+        SharedPreferences.Editor ed = prefs.edit();
+        switch (i) {
+            case E_SIZE_DN:
+            case E_SIZE_UP: {
+                float k = i == E_SIZE_UP ? 1.1f : 1f / 1.1f;
+                if (sel != null) scaleEl(sel, k);
+                else for (Object el : elements()) scaleEl(el, k);
+                break;
+            }
+            case E_OPA_DN: opacity = Math.max(0x18, opacity - 0x12); ed.putInt("opacity", opacity); break;
+            case E_OPA_UP: opacity = Math.min(0xC0, opacity + 0x12); ed.putInt("opacity", opacity); break;
+            case E_AIM_DN: lookSens = clamp(lookSens / 1.15f, 0.3f, 3f); ed.putFloat("lookSens", lookSens); break;
+            case E_AIM_UP: lookSens = clamp(lookSens * 1.15f, 0.3f, 3f); ed.putFloat("lookSens", lookSens); break;
+            case E_ZOOM: zoomToggle = !zoomToggle; ed.putBoolean("zoomToggle", zoomToggle); break;
+            case E_RUN: sprintToggle = !sprintToggle; ed.putBoolean("sprintToggle", sprintToggle); break;
+            case E_RESET: {
+                for (String k : prefs.getAll().keySet()) if (k.startsWith("L_")) ed.remove(k);
+                ed.remove("opacity").remove("lookSens").remove("zoomToggle").remove("sprintToggle");
+                ed.apply();
+                ed = null;
+                opacity = 0x54; lookSens = 1f; zoomToggle = sprintToggle = true;
+                sel = null;
+                defaultLayout(getWidth(), getHeight());
+                break;
+            }
+            default: leaveEdit(); break;
+        }
+        if (ed != null) ed.apply();
+        applySizes();
         invalidate();
     }
 }

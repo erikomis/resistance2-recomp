@@ -394,6 +394,14 @@ android/package_apk.sh --install # debug-signed APK, installed over adb
 android/push_data.sh             # your EBOOT.elf, saves and disc into the app
 ```
 
+On-screen controls (the native side treats them as a pad): the ring at the
+bottom left moves, and a drag anywhere free on the right half aims (the
+camera stops when the finger does). L1 (zoom) and L2 (sprint) are taps that
+switch on and off, and letting go of the move ring ends a sprint. Tap the eye
+at the top to hide the controls. Hold it to edit them: drag any control, and
+set the size, opacity, aim speed and tap-or-hold for zoom and sprint. The
+layout is saved on the device. A physical controller hides them.
+
 The APK and the data are made from your own disc: keep them to your own
 device. Known issues:
 
