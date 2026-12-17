@@ -19,7 +19,8 @@
 #
 # Never exported: the game and anything made from it (game/, PS3_GAME/,
 # PS3_UPDATE/, analysis/, recompiled/, build/, out/, modules/, project/,
-# port/, disc images and executables, lifted SPU code: spu_recomp.c/.h,
+# port/, android/ (the Android app, kept in this repository), .github/modernize
+# (an editor extension's files), disc images and executables, lifted SPU code: spu_recomp.c/.h,
 # image.bin, functions.json, lift.json, generated_spu/, ppu_hle_nids.cpp),
 # logs and frame dumps, and this repository's own tools (they live in tools/
 # here, not in the toolkit). A new file that looks game-derived is dropped and
@@ -62,7 +63,8 @@ base=$(git rev-parse HEAD)   # a6d76c8's tree, under a local commit id
 ( cd "$src" && find . \( -name .git -o -name .DS_Store -o -name __pycache__ -o -name generated_spu \
         -o -path ./game -o -path './game_*' -o -path ./updates -o -path ./PS3_GAME -o -path ./PS3_UPDATE -o -path ./analysis \
         -o -path ./recompiled -o -path ./build -o -path ./out -o -path ./modules \
-        -o -path ./project -o -path ./port -o -path ./patches -o -path ./ps3recomp \) -prune \
+        -o -path ./project -o -path ./port -o -path ./android -o -path ./patches -o -path ./ps3recomp \
+        -o -path ./.github/modernize \) -prune \
         -o -type f -print ) | sed 's|^\./||' | grep -v -E \
     -e '\.(iso|ISO|elf|ELF|bin|BIN|self|SELF|sprx|SPRX|prx|PRX|sdat|SDAT|edat|EDAT|pkg|PKG|SFB|SFO|sfo|psarc|PSARC|rap|rif|log|ppm|wav|pyc)$' \
     -e '\.(orig|rej|bak)$' \
