@@ -6,7 +6,7 @@ Estado do port nativo do Resistance 2 (`BCUS98120`) para macOS/arm64 e o que
 vem a seguir. Mesma organização do roadmap do Resistance: Fall of Man.
 `[x]` = feito e verificado; `[ ]` = a fazer; "(em andamento)" = sendo feito.
 
-## Resumo (04/12/2026)
+## Resumo (17/12/2026)
 
 - **A campanha é jogável:** boot → menus → as fases, com controle ou teclado
   e mouse; as dez fases carregam e rodam (conferido com um save 100%). A
@@ -17,6 +17,9 @@ vem a seguir. Mesma organização do roadmap do Resistance: Fall of Man.
 - **Opcionais:** 60 fps na campanha, campo de visão maior, geração de
   quadros MetalFX, supersampling, gatilhos, barra de luz e giroscópio do
   DualSense.
+- **Android (experimental, em andamento):** a mesma tradução compila para
+  Android arm64 com renderização Vulkan e controles na tela (`android/`).
+  Num tablet com Adreno 825 chega à gameplay a uns 28 fps.
 
 ## Feito
 
@@ -191,6 +194,36 @@ vem a seguir. Mesma organização do roadmap do Resistance: Fall of Man.
   testes.
 
 ## Próximos passos
+
+- [ ] (em andamento) **Port de Android (experimental).** Feito até agora:
+  o app (`android/`: activity do SDL, APK sem Gradle, `push_data.sh` para o
+  disco, o EBOOT e os saves do dono), o backend Vulkan da RSX, dicas de
+  desempenho ADPF, turbo da Adreno, telemetria de temperatura e controles
+  na tela como um controle virtual do SDL, que sai de cena quando um
+  controle físico conecta. Um tablet (Adreno 825): média de 15,6 → 27,7 fps
+  na gameplay entre duas sessões em 16/12/2026. O que melhorar, do mais
+  importante para o menos:
+  - [ ] **Controles na tela: andar para frente com o analógico de toque
+    vira a imagem de cabeça para baixo e a mostra duplicada; correr também
+    pode virá-la.** Já tentado: correr (L2) como botão que liga/desliga e
+    segura o eixo do gatilho esquerdo, segurar os botões de ação por no
+    mínimo 250 ms, o analógico de mirar só no canto superior direito, o de
+    andar no inferior esquerdo. Não resolveu. Achado em 17/12/2026: os
+    gatilhos são mandados em repouso como 0, que o SDL lê como gatilho meio
+    apertado (o eixo de um controle virtual vai de -32768, solto), e o
+    cellPad conta como apertado tudo acima de 3000. Com `PS3_PAD_LOG=1` o
+    controle parado mostra `buttons=0x0300`: L2 e R2 apertados o tempo
+    todo, então todo passo para frente é uma corrida. A imagem virando em
+    si é um defeito de renderização no Vulkan durante a corrida: apareceu
+    em 5 s andando com os alvos de AA 2x largos (o padrão) e não apareceu
+    em uns 25 s com `PS3RECOMP_NO_2X_AA=1` (um teste só). Próximo passo:
+    gatilhos em repouso em -32768, depois achar a passada que lê o alvo
+    largo de cabeça para baixo.
+  - [ ] Conferir as texturas fase a fase (quebradas, pretas ou verdes).
+  - [ ] A RSX trava de vez em quando ("GPU sit and spin timeout", 27 numa
+    sessão): o relógio de quadros tinha subido para 100 µs em todas as
+    plataformas; voltou ao padrão de 50 µs, falta confirmar no tablet.
+  - [ ] Taxa de quadros nas cenas pesadas e calor em sessões longas.
 
 - [ ] (em andamento) Combate pesado abaixo de 30 fps: a geometria dos SPUs
   em endereços novos a cada quadro erra o cache de vértices.

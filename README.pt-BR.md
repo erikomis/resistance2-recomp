@@ -21,6 +21,11 @@ toolkit, a organização e as ferramentas do
 [port do Resistance: Fall of Man](https://github.com/erikomis/resistance-recomp)
 do mesmo autor. Veja [CREDITS.pt-BR.md](CREDITS.pt-BR.md).
 
+**Android (experimental, em andamento):** a mesma tradução também compila
+para Android arm64, com renderização em Vulkan e controles na tela
+([`android/`](android/), [Android](#android-experimental)). Num tablet com
+Adreno 825 chega à gameplay a uns 28 fps, com problemas conhecidos.
+
 > [!WARNING]
 > **Trabalho em andamento.** A campanha foi jogada até a Bay Area, não até
 > o fim, e algumas cenas pesadas rodam abaixo de 30 fps. O launcher
@@ -389,6 +394,37 @@ precisam de Python 3.10 ou mais novo (`PY=<python>` escolhe um). O disco é
 achado pelo `PS3_VFS_ROOT`, por `game/BCUS98120/PS3_GAME` ou por um volume em
 `/Volumes` com `BCUS98120` no `PARAM.SFO` (veja `tools/env.sh`).
 
+### Android (experimental)
+
+**Experimental e em andamento.** O build de Android reaproveita a tradução
+do build do Mac (rode `tools/rebuild.sh` antes) e desenha com o backend
+Vulkan do toolkit; `android/` tem o app (uma activity do SDL, os controles
+na tela) e os scripts. Testado em um tablet (Adreno 825, Android 15): o jogo
+chega à gameplay a uns 28 fps numa sessão de 14 minutos.
+
+Também precisa do Android SDK com NDK e build-tools, OpenJDK 17, o código do
+SDL 2.32 e do glslang 15 (com SPIRV-Tools e SPIRV-Headers em `External/`)
+em `~/Android/src` (`RES_ANDROID_SRC`) e o FFmpeg compilado para
+android-arm64 (`RES_FFMPEG`, para os vídeos).
+
+```sh
+android/build.sh                 # build/android-arm64/port/libmain.so
+android/package_apk.sh --install # APK assinado para debug, instalado pelo adb
+android/push_data.sh             # seu EBOOT.elf, saves e disco para dentro do app
+```
+
+O APK e os dados são feitos do seu próprio disco: use só no seu aparelho.
+Problemas conhecidos:
+
+- **Controles na tela:** andar para frente com o analógico de toque às vezes
+  vira a imagem de cabeça para baixo e a mostra duplicada, e correr também
+  pode virá-la. Ainda não corrigido (a causa está sendo fechada no
+  [roadmap](ROADMAP.pt-BR.md)). Um controle físico (Bluetooth ou USB) não
+  tem o L2/R2 preso que causa isso, mas correr ainda pode mostrar o defeito.
+- A RSX às vezes trava por uns segundos ("GPU sit and spin timeout" no log).
+- Ainda não foi conferido fase a fase se há texturas quebradas ou com a cor
+  errada.
+
 ## Jogando
 
 O jeito mais fácil é o launcher em [`launcher/`](launcher/README.md): ele
@@ -604,6 +640,7 @@ limpo.
 | Caminho | O que é |
 | --- | --- |
 | [`port/`](port/) | O port: `main.cpp` (boot, thread do guest), `stubs.cpp`, `patches.cpp` (a chave do hook de entrada do front end, `cellHttpClientPollConnections`), `CMakeLists.txt` (com o alvo da janela `Resistance`), `config.toml`, `spu/` (`spu_workloads.c` e o `register.c` do módulo de política; o código traduzido dos módulos SPU crus e dos módulos de job, e os `register.c` dos programas de raw SPU, são gerados ali e nunca vão para o repositório) |
+| [`android/`](android/) | O app de Android (experimental): `app/` (manifest, `Res2Activity`, controles na tela `TouchPad`), `CMakeLists.txt` (SDL2, glslang e o port como `libmain.so`), `build.sh`, `package_apk.sh`, `push_data.sh`; o lado nativo fica em `port/res_android.cpp` e `port/res_touch.cpp` |
 | [`patches/`](patches/) | O patch do toolkit sobre o ps3recomp v0.17.0 |
 | [`tools/`](tools/) | `setup_toolkit.sh`, `rebuild.sh`, `build_online.sh`, `play.sh`, `env.sh`, `prepare_r2_job_pm.py`, `prepare_r2_rawspu.py`, `prepare_r2_rawspu_loader.py`, `regen_r2_jobmods.sh`, `extract_jobmods_elf.py`, `apply_r2_frontend_patch.py`, `r2_input_probe.py`, `compare_r2_logs.py`, `framegen_score.py`, `export_toolkit_patch.sh`, `r2_layout.py` |
 | [`ROADMAP.pt-BR.md`](ROADMAP.pt-BR.md) | Estado e próximos passos |

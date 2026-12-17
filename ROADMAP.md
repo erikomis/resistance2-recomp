@@ -6,7 +6,7 @@ Status of the native Resistance 2 (`BCUS98120`) port to macOS/arm64 and what
 comes next. Same layout as the Resistance: Fall of Man roadmap.
 `[x]` = done and verified; `[ ]` = to do; "(in progress)" = being worked on.
 
-## Status at a glance (2026-12-04)
+## Status at a glance (2026-12-17)
 
 - **The campaign is playable:** boot → menus → the levels, with a controller
   or keyboard and mouse; all ten levels load and play (checked with a 100%
@@ -16,6 +16,9 @@ comes next. Same layout as the Resistance: Fall of Man roadmap.
   launcher (sign-in, lobby and a match, 2026-11-12).
 - **Optional:** 60 fps in the campaign, a wider field of view, MetalFX
   frame generation, supersampling, DualSense triggers, light bar and gyro.
+- **Android (experimental, in progress):** the same lift builds for arm64
+  Android with the Vulkan renderer and on-screen controls (`android/`). On
+  an Adreno 825 tablet it reaches gameplay at about 28 fps.
 
 ## Done
 
@@ -180,6 +183,34 @@ comes next. Same layout as the Resistance: Fall of Man roadmap.
   fullscreen 3024x1964 -> 2.25) and in the unit tests.
 
 ## Next
+
+- [ ] (in progress) **Android port (experimental).** Done so far: the app
+  (`android/`: SDL activity, Gradle-free APK, `push_data.sh` for the
+  owner's disc, EBOOT and saves), the Vulkan RSX backend, ADPF performance
+  hints, Adreno turbo, thermal telemetry, and on-screen controls exposed as
+  an SDL virtual pad that steps aside when a physical controller connects.
+  One tablet (Adreno 825): 15.6 → 27.7 fps average in gameplay between two
+  sessions on 2026-12-16. What to improve, most important first:
+  - [ ] **On-screen controls: walking forward with the touch stick flips
+    the picture upside down and shows it twice; sprinting can flip it
+    too.** Tried so far: sprint (L2) as a tap-to-toggle that holds the left
+    trigger axis, a minimum 250 ms hold for action buttons, the look stick
+    limited to the upper right, the movement stick to the lower left. Not
+    fixed. Found on 2026-12-17: the triggers are sent at rest as 0, which
+    SDL reads as a half-pressed trigger (a virtual pad's trigger axis runs
+    from -32768, released), and cellPad counts anything above 3000 as
+    pressed. With `PS3_PAD_LOG=1` the pad at rest reads `buttons=0x0300`:
+    L2 and R2 held all the time, so every walk forward is a sprint. The
+    picture flip itself is a Vulkan rendering fault during the sprint: it
+    showed up within 5 s of walking with the default 2x-wide AA targets,
+    and not in about 25 s with `PS3RECOMP_NO_2X_AA=1` (one test). Next:
+    rest the triggers at -32768, then find the pass that samples the wide
+    target upside down.
+  - [ ] Texture check level by level (broken, black or green textures).
+  - [ ] The RSX stalls now and then ("GPU sit and spin timeout", 27 in a
+    session): the frame clock had been raised to 100 µs on every platform;
+    it is back to its 50 µs default, still to be confirmed on the tablet.
+  - [ ] Frame rate in heavy scenes and heat on long sessions.
 
 - [ ] (in progress) Heavy combat below 30 fps: SPU-built geometry at new
   addresses every frame misses the vertex cache.

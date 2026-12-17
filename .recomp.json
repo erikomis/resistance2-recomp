@@ -8,8 +8,9 @@
   },
   "status": "released",
   "targets": [
-    "macOS"
+    "macOS",
+    "Android"
   ],
   "toolchain": "ps3recomp",
-  "notes": "Public alpha for Apple silicon Macs. The campaign has been played through Iceland into the Bay Area, not to the end. Community-server online play has been tested with update 01.60; heavy scenes can run below 30 fps."
+  "notes": "Public alpha for Apple silicon Macs. The campaign has been played through Iceland into the Bay Area, not to the end. Community-server online play has been tested with update 01.60; heavy scenes can run below 30 fps. An experimental Android build (arm64, Vulkan, on-screen controls) reaches gameplay on one tablet; the on-screen controls still have a known picture-flip bug."
 }

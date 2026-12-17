@@ -270,7 +270,7 @@ if(PORT_ENABLE_SPU AND R2_RELOCMODS AND EXISTS "${SPU_DIR}/relocmods/relocmods_r
     list(APPEND SPU_SOURCES ${R2_RELOCMODS} "${SPU_DIR}/relocmods/relocmods_register.c")
 endif()
 
-add_executable(${PROJECT_NAME}
+set(RES_PORT_SOURCES
     main.cpp
     stubs.cpp
     patches.cpp
@@ -279,6 +279,19 @@ add_executable(${PROJECT_NAME}
     ${RECOMP_SOURCES}
     ${SPU_SOURCES}
 )
+if(ANDROID)
+    # Android (experimental, android/): Resistance 2 is a single EBOOT ELF, so
+    # one shared library (libmain.so) loaded by SDLActivity through SDL_main.
+    add_library(${PROJECT_NAME} SHARED ${RES_PORT_SOURCES} res_android.cpp res_touch.cpp)
+    set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME "main")
+    target_link_libraries(${PROJECT_NAME} PRIVATE SDL2::SDL2 log android)
+    # Android 15+ requires 16 KB ELF LOAD segment alignment; -Bsymbolic resolves
+    # internal PPU/SPU/vm_base calls directly without PLT/GOT indirections.
+    target_link_options(${PROJECT_NAME} PRIVATE
+        "-Wl,-z,max-page-size=16384" "-Wl,--gc-sections" "-Wl,-Bsymbolic")
+else()
+    add_executable(${PROJECT_NAME} ${RES_PORT_SOURCES})
+endif()
 
 # The lifted SPU sources use bare #include "spu_context.h". Scope that include
 # directory (and their flags) to those TUs alone: adding it to the whole target
@@ -294,6 +307,13 @@ if(SPU_SOURCES)
         COMPILE_DEFINITIONS SPU_USE_DISPATCH_MT)
     if(NOT MSVC OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         set_source_files_properties(${SPU_SOURCES} PROPERTIES COMPILE_OPTIONS "-O2")
+    endif()
+    if(ANDROID)
+        # -O3 + no stack canaries/fortify + outline LSE atomics on hot SPU jobs
+        # (spurs 0:2 / spurs 1:0 are primary CPU limiters on mobile arm64).
+        set_property(SOURCE ${SPU_SOURCES} APPEND PROPERTY COMPILE_OPTIONS
+            "-O3" "-g0" "-fno-stack-protector" "-U_FORTIFY_SOURCE"
+            "-fvisibility=hidden" "-moutline-atomics")
     endif()
 endif()
 
@@ -388,6 +408,16 @@ else()
         COMPILE_OPTIONS "-w;-ffp-contract=off")
 endif()
 
+if(ANDROID)
+    # Strip NDK stack-protector/fortify/GOT overhead across the port target
+    # and lift PPU translation units to -O2 on Android arm64 (eliminates -O1
+    # register spills and GOT vm_base loads in hot PPU main loops).
+    # Use -O3 for the port target to optimize hot RSX/draw paths.
+    target_compile_options(${PROJECT_NAME} PRIVATE
+        -O3 -fno-stack-protector -U_FORTIFY_SOURCE -fvisibility=hidden -moutline-atomics)
+    set_property(SOURCE ${RECOMP_SOURCES} APPEND PROPERTY COMPILE_OPTIONS "-O3" "-g0")
+endif()
+
 # ---------------------------------------------------------------------------
 # The window (macOS)
 # ---------------------------------------------------------------------------
@@ -413,7 +443,9 @@ endif()
 # ---------------------------------------------------------------------------
 # Install
 # ---------------------------------------------------------------------------
-install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION bin)
+if(NOT ANDROID)
+    install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION bin)
+endif()
 if(APPLE)
     install(TARGETS Resistance RUNTIME DESTINATION bin)
 endif()

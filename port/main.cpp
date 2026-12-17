@@ -43,9 +43,18 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "ps3emu/thread_name.h"
 #if defined(__APPLE__)
 #include <CoreFoundation/CoreFoundation.h>   /* the main thread's run loop */
 #include <pthread.h>
+#elif defined(__ANDROID__)
+#include <pthread.h>
+#include <sys/resource.h>
+#include <sys/syscall.h>
+extern "C" void ps3_android_adpf_register_tid(int32_t tid);
+extern "C" void ps3_android_adpf_report_frame(int64_t actual_ns);
+extern "C" void ps3_android_pin_role(const char* role, int index);
+extern "C" int  ps3_android_thermal_status(void);
 #endif
 
 #ifndef _WIN32
@@ -130,7 +139,15 @@ void     ppu_report_guest_lrs(void);
  * path anywhere else -- the same selection runtime/host/host_posix.c and the
  * toolkit's boot harness make. All three expose the same three entry points,
  * so the frame clock below is backend-agnostic. */
-#if defined(_WIN32)
+#if defined(__ANDROID__) && defined(PS3RECOMP_RSX_VULKAN)
+extern "C" int  rsx_vulkan_backend_init(uint32_t w, uint32_t h, const char* title);
+extern "C" void rsx_vulkan_backend_present(void);
+extern "C" int  rsx_vulkan_backend_pump_messages(void);
+#  define rsx_backend_init    rsx_vulkan_backend_init
+#  define rsx_backend_present rsx_vulkan_backend_present
+#  define rsx_backend_pump    rsx_vulkan_backend_pump_messages
+#  define RSX_BACKEND_NAME    "Vulkan"
+#elif defined(_WIN32)
 extern "C" int  rsx_d3d12_backend_init(uint32_t w, uint32_t h, const char* title);
 extern "C" void rsx_d3d12_backend_present(void);
 extern "C" int  rsx_d3d12_backend_pump_messages(void);
@@ -354,6 +371,12 @@ static void quit_install(void) {}
 
 static DWORD WINAPI frame_clock(LPVOID)
 {
+    ps3_thread_name("rsx clock");
+#ifdef __ANDROID__
+    ps3_android_pin_role("rsx", 0);
+    ps3_android_adpf_register_tid((int32_t)syscall(SYS_gettid));
+    auto adpf_last_flip = std::chrono::steady_clock::now();
+#endif
     fprintf(stderr, "[rsx] frame clock thread started\n");
     fflush(stderr);
     int rsx_ok = g_rsx_ready;
@@ -385,6 +408,19 @@ static DWORD WINAPI frame_clock(LPVOID)
     }
     ULONGLONG next_tick = GetTickCount64() * 1000;   /* us */
     ULONGLONG last_pump = 0;
+#ifdef __ANDROID__
+    /* Use clock_nanosleep with absolute deadline to avoid the clock_gettime spin
+     * that usleep() incurs on Android (bionic). Keeps the 50 µs cadence but
+     * without burning 45 % of a core in the vdso. */
+    struct timespec ns_deadline;
+    auto to_timespec = [](ULONGLONG us) {
+        struct timespec ts;
+        ts.tv_sec  = (time_t)(us / 1000000);
+        ts.tv_nsec = (long)((us % 1000000) * 1000);
+        return ts;
+    };
+    ns_deadline = to_timespec(next_tick);
+#endif
     /* PS3_TELEMETRY=1 (jogar.sh turns it on): one cheap line a second with
      * the guest frames and the draws in the last frame -- a scene that keeps
      * flipping with almost no draws is a world that stopped rendering -- and,
@@ -434,6 +470,13 @@ static DWORD WINAPI frame_clock(LPVOID)
 #endif
 #ifdef _WIN32
         Sleep((DWORD)((clock_us + 999) / 1000));
+#elif defined(__ANDROID__)
+        ns_deadline.tv_nsec += clock_us * 1000;
+        if (ns_deadline.tv_nsec >= 1000000000) {
+            ns_deadline.tv_nsec -= 1000000000;
+            ns_deadline.tv_sec += 1;
+        }
+        clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ns_deadline, nullptr);
 #else
         usleep((useconds_t)clock_us);
 #endif
@@ -476,6 +519,19 @@ static DWORD WINAPI frame_clock(LPVOID)
                   if (tok == -1 && notify_register_check("com.apple.system.thermalpressurelevel", &tok) != 0)
                       tok = -2;
                   if (tok >= 0 && notify_get_state(tok, &lvl) == 0) therm = (int)lvl; }
+#elif defined(__ANDROID__)
+                { struct rusage ru;
+                  if (getrusage(RUSAGE_SELF, &ru) == 0)
+                      cpu = (uint64_t)(ru.ru_utime.tv_sec + ru.ru_stime.tv_sec) * 1000000000ull +
+                            (uint64_t)(ru.ru_utime.tv_usec + ru.ru_stime.tv_usec) * 1000ull; }
+                { FILE* sm = fopen("/proc/self/statm", "r");
+                  if (sm) {
+                      unsigned long sz = 0, rss = 0;
+                      if (fscanf(sm, "%lu %lu", &sz, &rss) == 2)
+                          rss_mb = (uint32_t)((rss * (unsigned long)sysconf(_SC_PAGESIZE)) >> 20);
+                      fclose(sm);
+                  } }
+                therm = ps3_android_thermal_status();
 #endif
                 const unsigned long long isteps = __atomic_load_n(&g_spu_interp_tele, __ATOMIC_RELAXED);
                 const unsigned long long drest = __atomic_load_n(&g_spu_depth_restarts, __ATOMIC_RELAXED);
@@ -504,8 +560,14 @@ static DWORD WINAPI frame_clock(LPVOID)
              * batch held right now is exactly the completed frame; presenting
              * after the drain races the guest's next-frame writes and shows a
              * mixed one. */
-            if (rsx_ok && cellGcm_take_flip_pending())
+            if (rsx_ok && cellGcm_take_flip_pending()) {
                 tele_span(tele_present_ns, [] { present_guest_frame(); });
+#ifdef __ANDROID__
+                const auto fnow = std::chrono::steady_clock::now();
+                ps3_android_adpf_report_frame((int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(fnow - adpf_last_flip).count());
+                adpf_last_flip = fnow;
+#endif
+            }
             /* Drain the FIFO every tick. This is what writes the RSX sync-fence
              * labels the game's per-frame logic blocks on, so it has to keep
              * advancing at 60 Hz even while present() throttles. */
@@ -513,15 +575,26 @@ static DWORD WINAPI frame_clock(LPVOID)
             next_tick += vblank_us;      /* ~60 Hz by default */
             fired++;
         }
-        if (fired >= 240) next_tick = now_us;   /* fell too far behind -- resync */
+        if (fired >= 240) {
+            next_tick = now_us;   /* fell too far behind -- resync */
+#ifdef __ANDROID__
+            ns_deadline = to_timespec(next_tick);
+#endif
+        }
 
         /* Drain at the outer cadence too, not only on the 16 ms tick: titles
          * fence every render pass on a label the drain writes, and one wave of
          * those at 16 ms apiece paces the guest into single-figure frame rates.
          * The real RSX writes them in microseconds. */
         if (rsx_ok) {
-            if (cellGcm_take_flip_pending())
+            if (cellGcm_take_flip_pending()) {
                 tele_span(tele_present_ns, [] { present_guest_frame(); });
+#ifdef __ANDROID__
+                const auto fnow = std::chrono::steady_clock::now();
+                ps3_android_adpf_report_frame((int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(fnow - adpf_last_flip).count());
+                adpf_last_flip = fnow;
+#endif
+            }
             tele_span(tele_drain_ns, [] { cellGcm_rsx_process_fifo(); });
 
             /* Window events at most every 4 ms, as before PS3_FRAMECLOCK_US:
@@ -552,8 +625,14 @@ static DWORD WINAPI frame_clock(LPVOID)
              * re-showed the same frame on the next pass with no draws: every
              * frame was presented twice. Before the first flip present at the
              * pump's cadence, so the window is not blank during boot. */
-            if (cellGcm_take_flip_pending())
+            if (cellGcm_take_flip_pending()) {
                 present_guest_frame();
+#ifdef __ANDROID__
+                const auto fnow = std::chrono::steady_clock::now();
+                ps3_android_adpf_report_frame((int64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(fnow - adpf_last_flip).count());
+                adpf_last_flip = fnow;
+#endif
+            }
             else if (pump_due && !win_gone && cellGcm_flip_request_count() == 0)
                 rsx_backend_present();
         }
@@ -642,8 +721,17 @@ static void harness_guest_caller(uint32_t opd, uint64_t a0, uint64_t a1,
     ppu_guest_call(opd, a0, a1, a2, a3, a4, a5, a6, a7);
 }
 
+#ifdef __ANDROID__
+extern "C" __attribute__((visibility("default"))) int SDL_main(int argc, char** argv);
+void res_android_setup(int* argc, char*** argv);
+#define main SDL_main
+#endif
+
 int main(int argc, char** argv)
 {
+#ifdef __ANDROID__
+    res_android_setup(&argc, &argv);
+#endif
     if (argc < 2) {
         printf("usage: %s <PPU ELF>\n", argv[0]);
         return 2;
@@ -833,6 +921,32 @@ int main(int argc, char** argv)
         pthread_attr_destroy(&attr);
         while (!__atomic_load_n(&ba.done, __ATOMIC_ACQUIRE))
             CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.05, false);
+        pthread_join(th, nullptr);
+        rc = ba.rc;
+    }
+#elif defined(__ANDROID__)
+    int rc;
+    {
+        struct boot_args { uint32_t entry; uint32_t stack_top; int rc; };
+        static boot_args ba;
+        ba.entry = entry; ba.stack_top = run_stack_top; ba.rc = 0;
+        pthread_attr_t attr;
+        pthread_attr_init(&attr);
+        pthread_attr_setstacksize(&attr, 256u * 1024u * 1024u);
+        pthread_t th;
+        auto body = [](void* a) -> void* {
+            ps3_thread_name("ppu main");
+            ps3_android_pin_role("ppu", 0);
+            ps3_android_adpf_register_tid((int32_t)syscall(SYS_gettid));
+            boot_args* b = (boot_args*)a;
+            b->rc = ppu_run(b->entry, b->stack_top);
+            return nullptr;
+        };
+        if (pthread_create(&th, &attr, body, &ba) != 0) {
+            fprintf(stderr, "[boot] could not start the guest thread\n");
+            return 1;
+        }
+        pthread_attr_destroy(&attr);
         pthread_join(th, nullptr);
         rc = ba.rc;
     }
