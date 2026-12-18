@@ -426,7 +426,9 @@ O APK e os dados são feitos do seu próprio disco: use só no seu aparelho.
 Problemas conhecidos:
 
 - Ainda não fica em 30 fps constantes: uns 9 a 28 fps na gameplay no
-  tablet de teste, conforme a cena e a sessão.
+  tablet de teste, conforme a cena e a sessão. O antisserrilhado 2x da cena
+  vem desligado no Android (`PS3RECOMP_NO_2X_AA=1`, uns 12 → 17,5 fps no
+  tablet de teste). Para ligar de novo, coloque `PS3RECOMP_NO_2X_AA=0` no `env.txt`.
 - A RSX às vezes trava por uns segundos ("GPU sit and spin timeout" no log).
 - Ainda não foi conferido fase a fase se há texturas quebradas ou com a cor
   errada.

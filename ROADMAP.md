@@ -212,6 +212,16 @@ comes next. Same layout as the Resistance: Fall of Man roadmap.
   - [ ] The RSX stalls now and then ("GPU sit and spin timeout", 27 in a
     session): the frame clock had been raised to 100 µs on every platform;
     it is back to its 50 µs default, and a 10-minute session still had 4.
+  - [x] **2x antialiasing off by default, with fog and colour intact**
+    (2026-12-17). Without the 2x1 AA the scene is 1280 wide instead of 2560,
+    so it needs half the fill and avoids the Adreno workarounds for wide
+    targets: 12 → 17.5 fps standing in the Moonpool on the test tablet.
+    Before, this mode lost the fog, smoke and colour grading (a washed-out
+    blue picture). The pass that reads the scene while drawing into it asks
+    for the 2560-wide sample grid, and the engine refused it as a size
+    mismatch. It now reads the 1280-wide target as the whole surface.
+    Checked on the Mac (20 s of video walking, 0 blinks in 597 frames) and
+    on the tablet (58 s of video, 17.5-19.6 fps, no whole-screen blinks).
   - [ ] Frame rate in heavy scenes and heat on long sessions.
 
 - [ ] (in progress) Heavy combat below 30 fps: SPU-built geometry at new

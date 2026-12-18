@@ -406,7 +406,9 @@ The APK and the data are made from your own disc: keep them to your own
 device. Known issues:
 
 - Not a steady 30 fps: about 9 to 28 fps in gameplay on the test tablet,
-  depending on the scene and the session.
+  depending on the scene and the session. The scene's 2x antialiasing is
+  off by default on Android (`PS3RECOMP_NO_2X_AA=1`, about 12 → 17.5 fps on
+  the test tablet). Put `PS3RECOMP_NO_2X_AA=0` in `env.txt` to turn it back on.
 - The RSX occasionally stalls ("GPU sit and spin timeout" in the log).
 - Not yet checked across levels for broken or wrongly coloured textures.
 

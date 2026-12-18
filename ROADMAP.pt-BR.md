@@ -227,6 +227,16 @@ vem a seguir. Mesma organização do roadmap do Resistance: Fall of Man.
     sessão): o relógio de quadros tinha subido para 100 µs em todas as
     plataformas; voltou ao padrão de 50 µs, e uma sessão de 10 minutos
     ainda teve 4.
+  - [x] **Antisserrilhado 2x desligado por padrão, com neblina e cor
+    certas** (17/12/2026). Sem o AA 2x1 a cena tem 1280 de largura em vez
+    de 2560, então desenha metade dos pixels e escapa dos contornos da
+    Adreno para alvos largos: 12 → 17,5 fps parado no Moonpool no tablet
+    de teste. Antes, esse modo perdia a neblina, a fumaça e a gradação de
+    cor (imagem azulada e lavada). O passe que lê a cena enquanto desenha
+    nela pede a grade de amostras de 2560, e o motor recusava por tamanho
+    diferente. Agora ele lê o alvo de 1280 como a superfície inteira.
+    Conferido no Mac (20 s de vídeo andando, 0 piscadas em 597 quadros) e
+    no tablet (58 s de vídeo, 17,5-19,6 fps, sem piscadas na tela inteira).
   - [ ] Taxa de quadros nas cenas pesadas e calor em sessões longas.
 
 - [ ] (em andamento) Combate pesado abaixo de 30 fps: a geometria dos SPUs

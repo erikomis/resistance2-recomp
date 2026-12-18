@@ -455,8 +455,13 @@ void res_android_setup(int* argc, char*** argv)
     set_default("VK_DYNAMIC_RENDERING", "1");
     set_default("VK_DRAW_BATCH", "1");
     set_default("VK_DRAW_BATCH_MAX", "4096");
-    /* Keep full native 2560x704 2x1 AA + safe VK_RP_MERGE_WIDE_MAX=1 on Adreno
-     * so lighting, bloom, particles, and depth stay 100% accurate and glitch-free. */
+    /* The 2x1 antialiased scene at pixel width (1280x704, not 2560x704): half
+     * the fill, and no 2560-wide targets for the Adreno GMEM workarounds to
+     * slow down (12 -> 18 fps on the Adreno 825 test tablet). The engine reads
+     * the narrower target where the game asks for the sample-wide one, so fog,
+     * smoke and grading are the same as with AA. PS3RECOMP_NO_2X_AA=0 in
+     * env.txt brings the full AA back. */
+    set_default("PS3RECOMP_NO_2X_AA", "1");
     set_default("PS3_ADPF_TARGET_MS", "33.33");
     set_default("PS3RECOMP_VK_SWAPCHAIN_MAX_H", "1200");
     set_default("PS3_RES_SCALE", "0.6");
